@@ -235,6 +235,12 @@ Events.on("MainBarGUI::_NV_update", function(self)
             dbg("fix: destroying new outpost")
             list:destroy(outpost)
             dbg("fix: destroyed")
+            if SHOW_TOWN_NOTICE then
+                pcall(function()
+                    local tn = realTown ~= nil and realTown:getName() or near:getName()
+                    getGameWorld():showPlayerAMessage("Town Builder: building added to " .. tostring(tn) .. " (no outpost created)", false)
+                end)
+            end
         end
     end)
     if not ok then dbg("fix error: " .. tostring(err)) end
