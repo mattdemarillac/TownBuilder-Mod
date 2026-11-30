@@ -9,6 +9,3 @@ town, deletes the outpost the game just created, and flags the town so workers t
 
 **Config:** top of `scripts/init/townbuilder.lua` — `PLACE_KEY` (OIS code, 210 = Insert), `FIX_OUTPOST`, `DESTROY_OUTPOST`,
 `DEBUG_PLACEMENT`, `LOG_OWNERSHIP`. Log: KenshiLua mod folder `logs/KenshiLua.log` (lines tagged `[TownBuilder]`).
-
-**Known limits:** normal clicks are still blocked by the game; only Insert placements are handled. Ownership-on-import
-fix is not implemented yet (logging only). Experimental — back up saves.
