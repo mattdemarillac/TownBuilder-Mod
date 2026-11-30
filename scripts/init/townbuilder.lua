@@ -153,6 +153,27 @@ Events.on("Building::_NV_onBuildingLoaded", function(self)
     if not ok then dbg("onBuildingLoaded report error: " .. tostring(err)) end
 end)
 
+-- Hover notice: while a build preview is active, say which town you are in (the preview stays blue near towns).
+local SHOW_TOWN_NOTICE = true
+local noticeTown, noticeAt = nil, -100
+Events.on("MainBarGUI::_NV_update", function(self)
+    if not SHOW_TOWN_NOTICE then return end
+    if current == nil or (now() - currentAt) > 0.5 then noticeTown = nil; return end
+    pcall(function()
+        local t = getSharedKing().townList:getNearestWithinItsRadius(current:getPosition(), true)
+        local name
+        if t ~= nil then
+            local okn, n = pcall(function() return t:getName() end)
+            if okn and n ~= nil and n ~= "Nowhere" then name = tostring(n) end
+        end
+        if name ~= nil and (name ~= noticeTown or (now() - noticeAt) > 6) then
+            getGameWorld():showPlayerAMessage("Town Builder: you are in " .. name .. " - press Insert to place here", false)
+            noticeAt = now()
+        end
+        noticeTown = name
+    end)
+end)
+
 -- Main-thread per-frame tick: do the town surgery a moment after the building exists.
 Events.on("MainBarGUI::_NV_update", function(self)
     if pendingBuilding == nil or (now() - pendingAt) < 0.5 then return end
