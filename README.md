@@ -9,3 +9,17 @@ town, deletes the outpost the game just created, and flags the town so workers t
 
 **Config:** top of `scripts/init/townbuilder.lua` — `PLACE_KEY` (OIS code, 210 = Insert), `FIX_OUTPOST`, `DESTROY_OUTPOST`,
 `DEBUG_PLACEMENT`, `LOG_OWNERSHIP`. Log: KenshiLua mod folder `logs/KenshiLua.log` (lines tagged `[TownBuilder]`).
+
+## Troubleshooting
+
+Town Builder writes a breadcrumb file, `TownBuilder_trace.log`, in the Kenshi folder. Unlike the KenshiLua log it is
+written line-by-line, so it survives a hard crash. If the game crashes, the **last line** of that file shows the step
+it died on. Any Lua error inside the mod is caught and logged there (with a traceback) instead of crashing the game.
+When reporting a bug, please send that file plus `KenshiLua.log`, and your Kenshi / RE_Kenshi / KenshiLua versions.
+
+**Changing the Insert key** (e.g. if another mod uses it): create `TownBuilder_config.txt` in the Kenshi folder containing
+`PLACE_KEY=211` (OIS key code: Insert 210, Delete 211, F8 66, F9 67). Check `TownBuilder_trace.log` for the line
+`env: ... PLACE_KEY=...` to confirm which key is in use.
+
+**Crash when opening the build menu?** Set `USE_VERIFY_HOOK = false` near the top of `scripts/init/townbuilder.lua`
+and/or `SHOW_TOWN_NOTICE = false`, and tell me which one made the difference.

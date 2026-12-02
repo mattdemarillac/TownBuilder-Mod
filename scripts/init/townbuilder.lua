@@ -3,10 +3,76 @@
 local LOG_OWNERSHIP   = true   -- quiet ownership logging: import events + faction *changes* only
 local DEBUG_PLACEMENT = false
 local CLEAR_INTOWN    = false  -- experiment (did nothing useful in v3 logs)
-local PLACE_KEY       = 210    -- OIS KC_INSERT: press while a green/blue preview is shown to place it anyway
+local PLACE_KEY       = 210    -- OIS KC_INSERT: press while a green/blue preview is shown to place it anyway (override in TownBuilder_config.txt)
 local FRESH_SECONDS   = 0.25   -- only act on a preview verified this recently (guards against stale pointers)
 
-local function dbg(msg) print("[TownBuilder] " .. msg) end
+local TRACE            = true   -- write breadcrumbs to TownBuilder_trace.log (survives a hard crash; the KenshiLua log may not)
+local USE_VERIFY_HOOK = true   -- false = track the preview via placePreview instead of the verification override (crash-safe mode)
+local TRACE_FILE      = "TownBuilder_trace.log"
+local traceCount = {}
+local function trace(msg)
+    if not TRACE then return end
+    pcall(function()
+        local f = io.open(TRACE_FILE, "a")
+        if f then f:write(os.date("%Y-%m-%d %H:%M:%S ") .. msg .. "\n"); f:close() end
+    end)
+end
+local function traceFirst(key, msg, n)   -- first few times only, so a per-frame hook doesn't flood the file
+    traceCount[key] = (traceCount[key] or 0) + 1
+    if traceCount[key] <= (n or 3) then trace(msg) end
+end
+local function dbg(msg) print("[TownBuilder] " .. msg); trace(msg) end
+
+-- Optional TownBuilder_config.txt (in the Kenshi folder) with a line like  PLACE_KEY=211  to rebind the key
+-- (OIS codes: Insert 210, Delete 211, F8 66, F9 67). Useful if Insert clashes with another mod.
+pcall(function()
+    local f = io.open("TownBuilder_config.txt", "r")
+    if not f then return end
+    for line in f:lines() do
+        local k, v = line:match("^%s*PLACE_KEY%s*=%s*(%d+)")
+        if k then PLACE_KEY = tonumber(k) end
+    end
+    f:close()
+end)
+
+trace("==== TownBuilder start ====")
+trace("env: lua=" .. tostring(_VERSION) .. " jit=" .. tostring(jit and jit.version) .. " io=" .. tostring(io ~= nil)
+      .. " os=" .. tostring(jit and jit.os) .. " USE_VERIFY_HOOK=" .. tostring(USE_VERIFY_HOOK) .. " PLACE_KEY=" .. tostring(PLACE_KEY))
+pcall(function() trace("env: getGameWorld=" .. tostring(getGameWorld ~= nil) .. " getSharedKing=" .. tostring(getSharedKing ~= nil)) end)
+
+local function notify(msg)   -- on-screen message, with before/after breadcrumbs to pinpoint a crash
+    trace("notify: before '" .. msg .. "'")
+    local ok, err = pcall(function() getGameWorld():showPlayerAMessage(msg, false) end)
+    trace("notify: after ok=" .. tostring(ok) .. (ok and "" or (" err=" .. tostring(err))))
+end
+
+-- Every hook goes through on(): any Lua error is caught, written to the trace file (with traceback) and
+-- the KenshiLua log, and the handler returns nothing (= leave the game's default behaviour alone).
+-- A hook that fails 5 times is switched off so it can't spam or loop.
+local unpack_ = unpack or table.unpack
+local hookErrors, hookSeq = {}, 0
+local function tracebackHandler(e)
+    local tb = ""
+    pcall(function() tb = debug.traceback("", 2) end)
+    return tostring(e) .. tb
+end
+local function on(event, fn)
+    hookSeq = hookSeq + 1
+    local id = event .. "#" .. hookSeq
+    Events.on(event, function(...)
+        if (hookErrors[id] or 0) >= 5 then return nil end
+        local args = { n = select("#", ...), ... }
+        -- (extra args are captured in a closure: Lua 5.1/LuaJIT xpcall may not forward them)
+        local r = { xpcall(function() return fn(unpack_(args, 1, args.n)) end, tracebackHandler) }
+        if r[1] then return unpack_(r, 2) end
+        hookErrors[id] = (hookErrors[id] or 0) + 1
+        local msg = "ERROR in " .. id .. " (#" .. hookErrors[id] .. "): " .. tostring(r[2])
+        trace(msg)
+        pcall(print, "[TownBuilder] " .. msg)
+        if hookErrors[id] >= 5 then trace("hook " .. id .. " DISABLED after 5 errors") end
+        return nil
+    end)
+end
 
 local function flags(self)
     local ok, s = pcall(function()
@@ -83,7 +149,9 @@ local pendingBuilding, pendingAt = nil, 0
 local FIX_OUTPOST = true      -- move the building to the real town
 local DESTROY_OUTPOST = true  -- then delete the outpost this placement created (set false if it crashes)
 
-Events.on("PreviewBuilding::_NV_placementVerification", function(self, defaultVal)
+if USE_VERIFY_HOOK then
+on("PreviewBuilding::_NV_placementVerification", function(self, defaultVal)
+    traceFirst("verify", "hook: placementVerification fired (defaultVal=" .. tostring(defaultVal) .. ")")
     current, currentAt = self, now()
     if defaultVal then logState("verify OK    ", self); return nil end
     local ok, r = pcall(onlyTownBlocks, self)
@@ -94,20 +162,24 @@ Events.on("PreviewBuilding::_NV_placementVerification", function(self, defaultVa
     end
     return nil
 end)
+end
 
-Events.on("PreviewBuilding::_NV_placePreview", function(self, pos, rot, floor)
+on("PreviewBuilding::_NV_placePreview", function(self, pos, rot, floor)
+    traceFirst("placePreview", "hook: placePreview fired")
+    if not USE_VERIFY_HOOK then current, currentAt = self, now() end
     if CLEAR_INTOWN then
         local ok, had = pcall(function() local h = self.inTown ~= nil; self.inTown = nil; return h end)
         if ok and had then logState("placePreview cleared inTown;", self) end
     end
 end)
 
-Events.on("PreviewBuilding::_NV_placeFinalPreviewBuilding", function(self)
+on("PreviewBuilding::_NV_placeFinalPreviewBuilding", function(self)
     current = nil
     dbg("placeFinalPreviewBuilding " .. flags(self))
 end)
-Events.on("InputHandler::keyDownEvent", function(self, key)
+on("InputHandler::keyDownEvent", function(self, key)
     if key ~= PLACE_KEY then return end
+    trace("key: place key pressed (" .. tostring(key) .. ")")
     if current == nil or (now() - currentAt) > FRESH_SECONDS then
         dbg("place key: no fresh preview (is build mode active?)")
         return
@@ -125,7 +197,7 @@ Events.on("InputHandler::keyDownEvent", function(self, key)
 end)
 
 
-Events.on("Town::_CONSTRUCTOR", function(self, data, defaultVal)
+on("Town::_CONSTRUCTOR", function(self, data, defaultVal)
     if recent() then
         local ok, n = pcall(function() return data:getName() end)
         townBornAt = now()
@@ -133,7 +205,7 @@ Events.on("Town::_CONSTRUCTOR", function(self, data, defaultVal)
     end
     return nil
 end)
-Events.on("Building::_NV_setFaction", function(self, faction, platoon)
+on("Building::_NV_setFaction", function(self, faction, platoon)
     if not recent() then return end
     local ok, err = pcall(function()
         local fn = faction and faction:getName() or "nil"
@@ -142,7 +214,7 @@ Events.on("Building::_NV_setFaction", function(self, faction, platoon)
     end)
     if not ok then dbg("setFaction report error: " .. tostring(err)) end
 end)
-Events.on("Building::_NV_onBuildingLoaded", function(self)
+on("Building::_NV_onBuildingLoaded", function(self)
     if not recent() then return end
     local ok, err = pcall(function()
         dbg("building loaded: " .. tostring(self:getName()) .. " town: " .. townInfo(self:getTown()))
@@ -157,8 +229,9 @@ end)
 local SHOW_TOWN_NOTICE = true
 local noticeTown, noticeAt = nil, -100
 local hintShown, lastActive = false, -100   -- the "press Insert" tip, once per build-mode session
-Events.on("MainBarGUI::_NV_update", function(self)
+on("MainBarGUI::_NV_update", function(self)
     if not SHOW_TOWN_NOTICE then return end
+    traceFirst("tick", "hook: MainBarGUI update fired (notice handler)", 2)
     if current == nil or (now() - currentAt) > 0.5 then
         noticeTown = nil
         if (now() - lastActive) > 5 then hintShown = false end   -- left build mode: tip shows again next time
@@ -167,9 +240,7 @@ Events.on("MainBarGUI::_NV_update", function(self)
     lastActive = now()
     if not hintShown then
         hintShown = true
-        pcall(function()
-            getGameWorld():showPlayerAMessage("Town Builder: press Insert to place a building inside a town", false)
-        end)
+        notify("Town Builder: press Insert to place a building inside a town")
         noticeAt = now()   -- hold the town notice back for a moment so the tip is readable
     end
     pcall(function()
@@ -180,7 +251,7 @@ Events.on("MainBarGUI::_NV_update", function(self)
             if okn and n ~= nil and n ~= "Nowhere" then name = tostring(n) end
         end
         if name ~= nil and (now() - noticeAt) > 3 and (name ~= noticeTown or (now() - noticeAt) > 6) then
-            getGameWorld():showPlayerAMessage("Town Builder: you are in " .. name .. " - press Insert to place here", false)
+            notify("Town Builder: you are in " .. name .. " - press Insert to place here")
             noticeAt = now()
             noticeTown = name
         end
@@ -189,7 +260,7 @@ Events.on("MainBarGUI::_NV_update", function(self)
 end)
 
 -- Main-thread per-frame tick: do the town surgery a moment after the building exists.
-Events.on("MainBarGUI::_NV_update", function(self)
+on("MainBarGUI::_NV_update", function(self)
     if pendingBuilding == nil or (now() - pendingAt) < 0.5 then return end
     local b = pendingBuilding
     pendingBuilding = nil
@@ -233,20 +304,19 @@ Events.on("MainBarGUI::_NV_update", function(self)
         end
         if DESTROY_OUTPOST then
             dbg("fix: destroying new outpost")
+            trace("fix: calling townList:destroy")
             list:destroy(outpost)
             dbg("fix: destroyed")
             if SHOW_TOWN_NOTICE then
-                pcall(function()
-                    local tn = realTown ~= nil and realTown:getName() or near:getName()
-                    getGameWorld():showPlayerAMessage("Town Builder: building added to " .. tostring(tn) .. " (no outpost created)", false)
-                end)
+                local okt, tn = pcall(function() return realTown ~= nil and realTown:getName() or near:getName() end)
+                notify("Town Builder: building added to " .. tostring(okt and tn or "town") .. " (no outpost created)")
             end
         end
     end)
     if not ok then dbg("fix error: " .. tostring(err)) end
 end)
 
-Events.on("BuildModeWindow::confirm", function(self, widget)
+on("BuildModeWindow::confirm", function(self, widget)
     dbg("BuildModeWindow::confirm")
 end)
 
@@ -258,13 +328,13 @@ if LOG_OWNERSHIP then
         return ok2 and tostring(n) or tostring(f)
     end
     local function name(b) local ok, n = pcall(function() return b:getName() end); return ok and tostring(n) or "?" end
-    Events.on("TitleScreen::importGame", function() dbg("== IMPORT: importGame clicked") end)
-    Events.on("GameWorld::initialiseNewGameWorld", function() dbg("== initialiseNewGameWorld") end)
+    on("TitleScreen::importGame", function() dbg("== IMPORT: importGame clicked") end)
+    on("GameWorld::initialiseNewGameWorld", function() dbg("== initialiseNewGameWorld") end)
     -- Import diagnostics: after an import, summarise which factions own the loaded buildings,
     -- and list each building owned by the player's faction with the town it ended up in.
     local importAt, lastLoadAt, byFaction, playerList, loaded = nil, 0, {}, {}, 0
-    Events.on("TitleScreen::importGame", function() importAt = now(); byFaction = {}; playerList = {}; loaded = 0 end)
-    Events.on("Building::_NV_onBuildingLoaded", function(self)
+    on("TitleScreen::importGame", function() importAt = now(); byFaction = {}; playerList = {}; loaded = 0 end)
+    on("Building::_NV_onBuildingLoaded", function(self)
         loaded = loaded + 1
         if importAt == nil then return end
         lastLoadAt = now()
@@ -275,7 +345,7 @@ if LOG_OWNERSHIP then
             playerList[#playerList+1] = name(self) .. " @ " .. (okt and tostring(t) or "?")
         end
     end)
-    Events.on("MainBarGUI::_NV_update", function(self)
+    on("MainBarGUI::_NV_update", function(self)
         if importAt ~= nil and lastLoadAt > importAt and (now() - lastLoadAt) > 5 then
             local parts = {}
             for k, v in pairs(byFaction) do parts[#parts+1] = k .. "=" .. v end
@@ -284,7 +354,7 @@ if LOG_OWNERSHIP then
             importAt = nil
         end
     end)
-    Events.on("Building::_NV_setFaction", function(self, faction, platoon)
+    on("Building::_NV_setFaction", function(self, faction, platoon)
         local fn = "nil"
         if faction ~= nil then local ok, n = pcall(function() return faction:getName() end); fn = ok and tostring(n) or tostring(faction) end
         local cur = who(self)
