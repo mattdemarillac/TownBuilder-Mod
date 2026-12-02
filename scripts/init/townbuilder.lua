@@ -360,6 +360,7 @@ on("MainBarGUI::_NV_update", function(self)
             end)
             dbg("fix: setPlayerBuildingsInThisTown ok=" .. tostring(okp) .. " " .. (okp and "" or tostring(perr)))
             dbg("fix: town now " .. townInfo(realTown))
+            dismantleState("after recalc")
         end
         local isNewOutpost = outpostName ~= nameOfTown(near) and (outpostName == "Your Outpost" or verified)
         if DESTROY_OUTPOST and not isNewOutpost then
@@ -370,6 +371,7 @@ on("MainBarGUI::_NV_update", function(self)
             trace("fix: calling townList:destroy")
             list:destroy(outpost)
             dbg("fix: destroyed")
+            dismantleState("after outpost destroyed")
             if SHOW_TOWN_NOTICE then
                 local okt, tn = pcall(function() return realTown ~= nil and realTown:getName() or near:getName() end)
                 notify("Town Builder: building added to " .. tostring(okt and tn or "town") .. " (no outpost created)")
