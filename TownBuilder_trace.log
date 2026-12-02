@@ -1,0 +1,4 @@
+2026-12-02 18:29:02 ==== TownBuilder start ====
+2026-12-02 18:29:02 env: lua=Lua 5.5 jit=nil io=true os=nil PLACE_KEY=210
+2026-12-02 18:29:02 env: getGameWorld=true getSharedKing=false
+2026-12-02 18:29:02 loaded (place key = Insert)

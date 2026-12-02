@@ -1,13 +1,10 @@
 -- TownBuilder: build inside town boundaries; log building ownership changes.
 
 local LOG_OWNERSHIP   = true   -- quiet ownership logging: import events + faction *changes* only
-local DEBUG_PLACEMENT = false
-local CLEAR_INTOWN    = false  -- experiment (did nothing useful in v3 logs)
 local PLACE_KEY       = 210    -- OIS KC_INSERT: press while a green/blue preview is shown to place it anyway (override in TownBuilder_config.txt)
-local FRESH_SECONDS   = 0.25   -- only act on a preview verified this recently (guards against stale pointers)
+local FRESH_SECONDS   = 0.5    -- only act on a preview seen this recently (guards against stale pointers)
 
 local TRACE            = true   -- write breadcrumbs to TownBuilder_trace.log (survives a hard crash; the KenshiLua log may not)
-local USE_VERIFY_HOOK = true   -- false = track the preview via placePreview instead of the verification override (crash-safe mode)
 local TRACE_FILE      = "TownBuilder_trace.log"
 local traceCount = {}
 local function trace(msg)
@@ -37,7 +34,7 @@ end)
 
 trace("==== TownBuilder start ====")
 trace("env: lua=" .. tostring(_VERSION) .. " jit=" .. tostring(jit and jit.version) .. " io=" .. tostring(io ~= nil)
-      .. " os=" .. tostring(jit and jit.os) .. " USE_VERIFY_HOOK=" .. tostring(USE_VERIFY_HOOK) .. " PLACE_KEY=" .. tostring(PLACE_KEY))
+      .. " os=" .. tostring(jit and jit.os) .. " PLACE_KEY=" .. tostring(PLACE_KEY))
 pcall(function() trace("env: getGameWorld=" .. tostring(getGameWorld ~= nil) .. " getSharedKing=" .. tostring(getSharedKing ~= nil)) end)
 
 local function notify(msg)   -- on-screen message, with before/after breadcrumbs to pinpoint a crash
@@ -84,26 +81,6 @@ local function flags(self)
     return ok and s or "flags-error"
 end
 
-local lastState = nil
-local function logState(tag, self, extra)
-    if not DEBUG_PLACEMENT then return end
-    local st = tag .. " " .. flags(self) .. (extra or "")
-    if st ~= lastState then lastState = st; dbg(st) end
-end
-
-local function onlyTownBlocks(self)
-    if self.inTown == nil then return false end
-    if not self.charactersOK then return false end
-    if not self.floorOk then return false end
-    if not self.indoorsOK then return false end
-    if not self.slopeOK then return false end
-    if not self.nodesOk then return false end
-    if not self.validGround then return false end
-    if self.blockedBuildings then return false end
-    return true  -- collisionOK ignored: false in the "too close to a town" case
-end
-
-
 -- Diagnostics for the outpost question: what town does a newly placed building belong to?
 local function townInfo(t)
     if t == nil then return "nil" end
@@ -149,28 +126,9 @@ local pendingBuilding, pendingAt = nil, 0
 local FIX_OUTPOST = true      -- move the building to the real town
 local DESTROY_OUTPOST = true  -- then delete the outpost this placement created (set false if it crashes)
 
-if USE_VERIFY_HOOK then
-on("PreviewBuilding::_NV_placementVerification", function(self, defaultVal)
-    traceFirst("verify", "hook: placementVerification fired (defaultVal=" .. tostring(defaultVal) .. ")")
-    current, currentAt = self, now()
-    if defaultVal then logState("verify OK    ", self); return nil end
-    local ok, r = pcall(onlyTownBlocks, self)
-    logState("verify REJECT", self, " override=" .. tostring(ok and r))
-    if ok and r then
-        if CLEAR_INTOWN then pcall(function() self.inTown = nil end) end
-        return true
-    end
-    return nil
-end)
-end
-
 on("PreviewBuilding::_NV_placePreview", function(self, pos, rot, floor)
     traceFirst("placePreview", "hook: placePreview fired")
-    if not USE_VERIFY_HOOK then current, currentAt = self, now() end
-    if CLEAR_INTOWN then
-        local ok, had = pcall(function() local h = self.inTown ~= nil; self.inTown = nil; return h end)
-        if ok and had then logState("placePreview cleared inTown;", self) end
-    end
+    current, currentAt = self, now()   -- the preview Insert will place; only observed, never altered
 end)
 
 on("PreviewBuilding::_NV_placeFinalPreviewBuilding", function(self)

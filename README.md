@@ -21,5 +21,5 @@ When reporting a bug, please send that file plus `KenshiLua.log`, and your Kensh
 `PLACE_KEY=211` (OIS key code: Insert 210, Delete 211, F8 66, F9 67). Check `TownBuilder_trace.log` for the line
 `env: ... PLACE_KEY=...` to confirm which key is in use.
 
-**Crash when opening the build menu?** Set `USE_VERIFY_HOOK = false` near the top of `scripts/init/townbuilder.lua`
-and/or `SHOW_TOWN_NOTICE = false`, and tell me which one made the difference.
+**Crash when opening the build menu?** Set `SHOW_TOWN_NOTICE = false` near the top of `scripts/init/townbuilder.lua`
+(turns off the on-screen messages) and tell me whether it made a difference.
