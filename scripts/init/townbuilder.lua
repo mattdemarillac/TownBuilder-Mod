@@ -336,12 +336,14 @@ on("MainBarGUI::_NV_update", function(self)
         end
         local function dismantleState(tag)
             local parts = {}
-            for _, m in ipairs({ "canDismantle", "isPublic", "isForSale" }) do
+            for _, m in ipairs({ "canDismantle", "isPublic", "isForSale", "getBuildState" }) do
                 local okm, v = pcall(function() return b[m](b) end)
                 parts[#parts + 1] = m .. "=" .. (okm and tostring(v) or "?")
             end
             local okd, dis = pcall(function() return b.isDismantled end)
             parts[#parts + 1] = "isDismantled=" .. (okd and tostring(dis) or "?")
+            local okp, pb = pcall(function() return b:getTown():isTown():isPlayerBuildingsInThisTown() end)
+            parts[#parts + 1] = "townHasPlayerBldgs=" .. (okp and tostring(pb) or "?")
             dbg("fix: [" .. tag .. "] " .. table.concat(parts, " ") .. " town=" .. tostring(nameOfTown(b:getTown())))
         end
         dismantleState("before move")
