@@ -1,6 +1,7 @@
 -- TownBuilder: build inside town boundaries; log building ownership changes.
 
 local LOG_OWNERSHIP   = true   -- quiet ownership logging: import events + faction *changes* only
+local SHOW_TOWN_NOTICE = true   -- on-screen tip + "you are in <town>" + confirmation messages
 local PLACE_KEY       = 210    -- OIS KC_INSERT: press while a green/blue preview is shown to place it anyway (override in TownBuilder_config.txt)
 local FRESH_SECONDS   = 0.5    -- only act on a preview seen this recently (guards against stale pointers)
 
@@ -162,9 +163,27 @@ local DESTROY_OUTPOST = true  -- then delete the outpost this placement created 
 
 -- Observer only: records which preview is active (placePreview does NOT fire in the normal build flow, this does).
 -- It never changes the game's answer: it always returns nil.
+-- The town under the preview is looked up HERE, while the preview is known to be alive, and stored as plain
+-- text. The per-frame tick below never touches the preview object (it can be destroyed between frames, e.g.
+-- when a normal settlement is confirmed, and reading a destroyed object crashes the game).
+local hoverName, hoverAt, hoverLookupAt = nil, -100, -100
 on("PreviewBuilding::_NV_placementVerification", function(self, defaultVal)
     traceFirst("verify", "hook: placementVerification fired (defaultVal=" .. tostring(defaultVal) .. ")")
-    current, currentAt = self, now()
+    local t0 = now()
+    current, currentAt = self, t0
+    hoverAt = t0
+    if SHOW_TOWN_NOTICE and (t0 - hoverLookupAt) > 0.2 then
+        hoverLookupAt = t0
+        local name
+        pcall(function()
+            local t = getSharedKing().townList:getNearestWithinItsRadius(self:getPosition(), true)
+            if t ~= nil then
+                local okn, n = pcall(function() return t:getName() end)
+                if okn and n ~= nil and n ~= "Nowhere" then name = tostring(n) end
+            end
+        end)
+        hoverName = name
+    end
     return nil
 end)
 
@@ -174,7 +193,7 @@ on("PreviewBuilding::_NV_placePreview", function(self, pos, rot, floor)
 end)
 
 on("PreviewBuilding::_NV_placeFinalPreviewBuilding", function(self)
-    current = nil
+    current, hoverName, hoverAt = nil, nil, -100
     dbg("placeFinalPreviewBuilding " .. flags(self))
 end)
 on("InputHandler::keyDownEvent", function(self, key)
@@ -226,13 +245,12 @@ on("Building::_NV_onBuildingLoaded", function(self)
 end)
 
 -- Hover notice: while a build preview is active, say which town you are in (the preview stays blue near towns).
-local SHOW_TOWN_NOTICE = true
 local noticeTown, noticeAt = nil, -100
 local hintShown, lastActive = false, -100   -- the "press Insert" tip, once per build-mode session
 on("MainBarGUI::_NV_update", function(self)
     if not SHOW_TOWN_NOTICE then return end
     traceFirst("tick", "hook: MainBarGUI update fired (notice handler)", 2)
-    if current == nil or (now() - currentAt) > 0.5 then
+    if (now() - hoverAt) > 0.3 then   -- no live preview: not placing (or just confirmed)
         noticeTown = nil
         if (now() - lastActive) > 5 then hintShown = false end   -- left build mode: tip shows again next time
         return
@@ -243,20 +261,13 @@ on("MainBarGUI::_NV_update", function(self)
         notify("Town Builder: press Insert to place a building inside a town")
         noticeAt = now()   -- hold the town notice back for a moment so the tip is readable
     end
-    pcall(function()
-        local t = getSharedKing().townList:getNearestWithinItsRadius(current:getPosition(), true)
-        local name
-        if t ~= nil then
-            local okn, n = pcall(function() return t:getName() end)
-            if okn and n ~= nil and n ~= "Nowhere" then name = tostring(n) end
-        end
-        if name ~= nil and (now() - noticeAt) > 3 and (name ~= noticeTown or (now() - noticeAt) > 6) then
-            notify("Town Builder: you are in " .. name .. " - press Insert to place here")
-            noticeAt = now()
-            noticeTown = name
-        end
-        if name == nil then noticeTown = nil end
-    end)
+    local name = hoverName
+    if name ~= nil and (now() - noticeAt) > 3 and (name ~= noticeTown or (now() - noticeAt) > 6) then
+        notify("Town Builder: you are in " .. name .. " - press Insert to place here")
+        noticeAt = now()
+        noticeTown = name
+    end
+    if name == nil then noticeTown = nil end
 end)
 
 -- Main-thread per-frame tick: do the town surgery a moment after the building exists.
@@ -317,6 +328,7 @@ on("MainBarGUI::_NV_update", function(self)
 end)
 
 on("BuildModeWindow::confirm", function(self, widget)
+    current, hoverName, hoverAt = nil, nil, -100   -- preview is about to be destroyed: forget it
     dbg("BuildModeWindow::confirm")
 end)
 
