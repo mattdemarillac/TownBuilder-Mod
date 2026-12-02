@@ -46,11 +46,19 @@ local function probe(label, fn)
 end
 probe("Lua", function() return tostring(_VERSION) .. (jit and (" / " .. tostring(jit.version) .. " on " .. tostring(jit.os) .. " " .. tostring(jit.arch)) or "") end)
 probe("Kenshi version", function()
-    local v = KenshiLib.BinaryVersion.getKenshiVersion()
+    local v = BinaryVersion.getKenshiVersion()
     local ok, str = pcall(function() return v:getVersion() end)
     return (ok and str ~= nil) and tostring(str) or tostring(v)
 end)
-probe("KenshiLua version", function() return KenshiLua.version or KenshiLua.VERSION or KENSHILUA_VERSION or KenshiLuaVersion end)
+probe("KenshiLua version", function()
+    local v = KenshiLua.version
+    if type(v) == "function" then local ok, r = pcall(v, KenshiLua); if not ok or r == nil then ok, r = pcall(v) end; return r end
+    return v or KenshiLua.VERSION
+end)
+local function keysOf(t) local k = {}; for name in pairs(t) do k[#k+1] = tostring(name) end; table.sort(k); return table.concat(k, ",") end
+probe("BinaryVersion keys", function() return keysOf(BinaryVersion) end)
+probe("BinaryVersion_KenshiPlatform keys", function() return keysOf(BinaryVersion_KenshiPlatform) end)
+probe("KenshiLua keys", function() return keysOf(KenshiLua) end)
 probe("RE_Kenshi version", function() return RE_Kenshi.version or RE_Kenshi.VERSION or RE_KENSHI_VERSION or RE_KenshiVersion end)
 -- Anything else the globals reveal about versions (names containing "version"):
 pcall(function()
@@ -151,6 +159,14 @@ local townBornAt = -100
 local pendingBuilding, pendingAt = nil, 0
 local FIX_OUTPOST = true      -- move the building to the real town
 local DESTROY_OUTPOST = true  -- then delete the outpost this placement created (set false if it crashes)
+
+-- Observer only: records which preview is active (placePreview does NOT fire in the normal build flow, this does).
+-- It never changes the game's answer: it always returns nil.
+on("PreviewBuilding::_NV_placementVerification", function(self, defaultVal)
+    traceFirst("verify", "hook: placementVerification fired (defaultVal=" .. tostring(defaultVal) .. ")")
+    current, currentAt = self, now()
+    return nil
+end)
 
 on("PreviewBuilding::_NV_placePreview", function(self, pos, rot, floor)
     traceFirst("placePreview", "hook: placePreview fired")
