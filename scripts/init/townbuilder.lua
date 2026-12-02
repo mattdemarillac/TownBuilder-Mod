@@ -334,10 +334,22 @@ on("MainBarGUI::_NV_update", function(self)
             dbg("fix: building is already in '" .. tostring(outpostName) .. "' (a real town) - nothing to fix, NOT touching it")
             return
         end
+        local function dismantleState(tag)
+            local parts = {}
+            for _, m in ipairs({ "canDismantle", "isPublic", "isForSale" }) do
+                local okm, v = pcall(function() return b[m](b) end)
+                parts[#parts + 1] = m .. "=" .. (okm and tostring(v) or "?")
+            end
+            local okd, dis = pcall(function() return b.isDismantled end)
+            parts[#parts + 1] = "isDismantled=" .. (okd and tostring(dis) or "?")
+            dbg("fix: [" .. tag .. "] " .. table.concat(parts, " ") .. " town=" .. tostring(nameOfTown(b:getTown())))
+        end
+        dismantleState("before move")
         dbg("fix: moving building to " .. townInfo(near))
         if near:isTown() == nil then dbg("fix: result can't be used as a Town, leaving outpost"); return end
         b:_changeTown(near:isTown())
         dbg("fix: building town now " .. townInfo(b:getTown()))
+        dismantleState("after move")
         local okf, fac = pcall(function() return b:getFaction():getName() end)
         dbg("fix: building faction = " .. (okf and tostring(fac) or "?"))
         local realTown = near:isTown()
