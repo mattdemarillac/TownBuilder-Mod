@@ -178,6 +178,7 @@ local function consumePlacement()   -- one placement = one fix; never let a late
     placedAt, townBornAt, pendingBuilding, placedPos = -100, -100, nil, nil
 end
 local FIX_OUTPOST = true      -- move the building to the real town
+local MOVE_VISUALS    = true  -- hand the outpost's building visuals (interior etc.) to the real town before deleting it
 local DESTROY_OUTPOST = true  -- then delete the outpost this placement created (set false if it crashes)
 
 -- Observer only: records which preview is active (placePreview does NOT fire in the normal build flow, this does).
@@ -369,6 +370,20 @@ on("MainBarGUI::_NV_update", function(self)
             dbg("fix: NOT destroying '" .. tostring(outpostName) .. "' - can't confirm it is the outpost we just created")
         end
         if DESTROY_OUTPOST and isNewOutpost then
+            if MOVE_VISUALS then
+                -- The building's graphics/interior live in its town's TownBuildingsManager. _changeTown only changes the
+                -- pointer, so hand the outpost's manager contents to the real town's manager BEFORE the outpost is destroyed.
+                local okm, errm = pcall(function()
+                    local fromM = outpost:getBuildingsManager()
+                    local toM = realTown:getBuildingsManager()
+                    trace("visuals: fromManager=" .. tostring(fromM) .. " toManager=" .. tostring(toM) .. " building.buildingsManager=" .. tostring(b.buildingsManager))
+                    if fromM ~= nil and toM ~= nil then
+                        fromM:moveBuildingsTo(toM)
+                        trace("visuals: moveBuildingsTo done; building.buildingsManager=" .. tostring(b.buildingsManager))
+                    end
+                end)
+                dbg("fix: move visuals to real town ok=" .. tostring(okm) .. (okm and "" or (" err=" .. tostring(errm))))
+            end
             dbg("fix: destroying new outpost '" .. tostring(outpostName) .. "'")
             trace("fix: calling townList:destroy")
             list:destroy(outpost)
