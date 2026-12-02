@@ -37,6 +37,32 @@ trace("env: lua=" .. tostring(_VERSION) .. " jit=" .. tostring(jit and jit.versi
       .. " os=" .. tostring(jit and jit.os) .. " PLACE_KEY=" .. tostring(PLACE_KEY))
 pcall(function() trace("env: getGameWorld=" .. tostring(getGameWorld ~= nil) .. " getSharedKing=" .. tostring(getSharedKing ~= nil)) end)
 
+-- Version info for bug reports: written to both the KenshiLua log and the trace file.
+-- Every probe is wrapped, so a missing API just logs "?" instead of failing.
+local function probe(label, fn)
+    local ok, v = pcall(fn)
+    local line = "env: " .. label .. " = " .. ((ok and v ~= nil) and tostring(v) or "?")
+    print("[TownBuilder] " .. line); trace(line)
+end
+probe("Lua", function() return tostring(_VERSION) .. (jit and (" / " .. tostring(jit.version) .. " on " .. tostring(jit.os) .. " " .. tostring(jit.arch)) or "") end)
+probe("Kenshi version", function()
+    local v = KenshiLib.BinaryVersion.getKenshiVersion()
+    local ok, str = pcall(function() return v:getVersion() end)
+    return (ok and str ~= nil) and tostring(str) or tostring(v)
+end)
+probe("KenshiLua version", function() return KenshiLua.version or KenshiLua.VERSION or KENSHILUA_VERSION or KenshiLuaVersion end)
+probe("RE_Kenshi version", function() return RE_Kenshi.version or RE_Kenshi.VERSION or RE_KENSHI_VERSION or RE_KenshiVersion end)
+-- Anything else the globals reveal about versions (names containing "version"):
+pcall(function()
+    for k, v in pairs(_G) do
+        local name = tostring(k)
+        if name:lower():find("version") and type(v) ~= "function" then
+            local line = "env: global " .. name .. " = " .. tostring(v)
+            print("[TownBuilder] " .. line); trace(line)
+        end
+    end
+end)
+
 local function notify(msg)   -- on-screen message, with before/after breadcrumbs to pinpoint a crash
     trace("notify: before '" .. msg .. "'")
     local ok, err = pcall(function() getGameWorld():showPlayerAMessage(msg, false) end)
