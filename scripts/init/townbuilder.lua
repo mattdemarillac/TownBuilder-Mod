@@ -158,6 +158,25 @@ local placedAt = -100
 local function recent() return (now() - placedAt) < 8 end
 local townBornAt = -100
 local pendingBuilding, pendingAt = nil, 0
+local placedPos = nil   -- {x,y,z} of the building WE placed, so only that building is ever treated as "new"
+
+local function posOf(obj)   -- plain {x,y,z} copy of an object's position, or nil
+    local ok, r = pcall(function() local v = obj:getPosition(); return { x = v.x, y = v.y, z = v.z } end)
+    if ok and r and type(r.x) == "number" and type(r.z) == "number" then return r end
+    return nil
+end
+local function distBetween(a, b)
+    if not a or not b then return nil end
+    local dx, dz = a.x - b.x, a.z - b.z
+    return math.sqrt(dx * dx + dz * dz)
+end
+local function nameOfTown(t)
+    local ok, n = pcall(function() return t:getName() end)
+    return ok and tostring(n) or nil
+end
+local function consumePlacement()   -- one placement = one fix; never let a later load be mistaken for it
+    placedAt, townBornAt, pendingBuilding, placedPos = -100, -100, nil, nil
+end
 local FIX_OUTPOST = true      -- move the building to the real town
 local DESTROY_OUTPOST = true  -- then delete the outpost this placement created (set false if it crashes)
 
@@ -210,6 +229,8 @@ on("InputHandler::keyDownEvent", function(self, key)
         dbg("place key: placing " .. flags(pv))
         local before = townCount()
         placedAt = now()
+        placedPos = posOf(pv)
+        trace("place key: placedPos=" .. (placedPos and (placedPos.x .. "," .. placedPos.z) or "nil"))
         pv:placeFinalPreviewBuilding()
     end)
     dbg("place key result: " .. tostring(ok) .. " " .. tostring(err))
@@ -237,8 +258,14 @@ on("Building::_NV_onBuildingLoaded", function(self)
     if not recent() then return end
     local ok, err = pcall(function()
         dbg("building loaded: " .. tostring(self:getName()) .. " town: " .. townInfo(self:getTown()))
-        if FIX_OUTPOST and (now() - townBornAt) < 8 then
-            pendingBuilding, pendingAt = self, now()
+        if FIX_OUTPOST and pendingBuilding == nil and (now() - townBornAt) < 8 then
+            local d = distBetween(posOf(self), placedPos)
+            if d ~= nil and d > 60 then
+                dbg("ignoring loaded building " .. tostring(self:getName()) .. ": " .. string.format("%.0f", d) .. " units from where we placed")
+            else
+                pendingBuilding, pendingAt = self, now()
+                trace("pending building accepted (dist=" .. tostring(d and string.format("%.0f", d) or "unknown") .. ")")
+            end
         end
     end)
     if not ok then dbg("onBuildingLoaded report error: " .. tostring(err)) end
@@ -274,10 +301,15 @@ end)
 on("MainBarGUI::_NV_update", function(self)
     if pendingBuilding == nil or (now() - pendingAt) < 0.5 then return end
     local b = pendingBuilding
-    pendingBuilding = nil
+    local pp = placedPos
+    consumePlacement()   -- this placement is now used up, whatever happens below
     local ok, err = pcall(function()
         local outpost = b:getTown()
         if outpost == nil or not outpost:isOutpost() then dbg("fix: building not in an outpost, skipping"); return end
+        local outpostName = nameOfTown(outpost)
+        local dPlaced = distBetween(posOf(b), pp)
+        local verified = dPlaced ~= nil and dPlaced <= 60
+        dbg("fix: candidate outpost '" .. tostring(outpostName) .. "' placed-distance=" .. tostring(dPlaced and string.format("%.0f", dPlaced) or "unknown"))
         local list = getSharedKing().townList
         local near = list:getNearestWithinItsRadius(b:getPosition(), true)
         local function isNowhere(t)
@@ -298,6 +330,10 @@ on("MainBarGUI::_NV_update", function(self)
             end
         end
         if near == nil then dbg("fix: no real town in range, leaving outpost"); return end
+        if nameOfTown(near) == outpostName then
+            dbg("fix: building is already in '" .. tostring(outpostName) .. "' (a real town) - nothing to fix, NOT touching it")
+            return
+        end
         dbg("fix: moving building to " .. townInfo(near))
         if near:isTown() == nil then dbg("fix: result can't be used as a Town, leaving outpost"); return end
         b:_changeTown(near:isTown())
@@ -313,8 +349,12 @@ on("MainBarGUI::_NV_update", function(self)
             dbg("fix: setPlayerBuildingsInThisTown ok=" .. tostring(okp) .. " " .. (okp and "" or tostring(perr)))
             dbg("fix: town now " .. townInfo(realTown))
         end
-        if DESTROY_OUTPOST then
-            dbg("fix: destroying new outpost")
+        local isNewOutpost = outpostName ~= nameOfTown(near) and (outpostName == "Your Outpost" or verified)
+        if DESTROY_OUTPOST and not isNewOutpost then
+            dbg("fix: NOT destroying '" .. tostring(outpostName) .. "' - can't confirm it is the outpost we just created")
+        end
+        if DESTROY_OUTPOST and isNewOutpost then
+            dbg("fix: destroying new outpost '" .. tostring(outpostName) .. "'")
             trace("fix: calling townList:destroy")
             list:destroy(outpost)
             dbg("fix: destroyed")
