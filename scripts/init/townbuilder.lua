@@ -178,6 +178,7 @@ local function consumePlacement()   -- one placement = one fix; never let a late
     placedAt, townBornAt, pendingBuilding, placedPos = -100, -100, nil, nil
 end
 local FIX_OUTPOST = true      -- move the building to the real town
+local REGISTER_WITH_TOWN = false -- EXPERIMENT: also register the building in the real town's building list (Town:addBuilding) and drop it from the outpost's
 local MOVE_VISUALS    = true  -- hand the outpost's building visuals (interior etc.) to the real town before deleting it
 local DESTROY_OUTPOST = true  -- then delete the outpost this placement created (set false if it crashes)
 
@@ -335,6 +336,7 @@ on("MainBarGUI::_NV_update", function(self)
             dbg("fix: building is already in '" .. tostring(outpostName) .. "' (a real town) - nothing to fix, NOT touching it")
             return
         end
+        local isNewOutpost = outpostName ~= nameOfTown(near) and (outpostName == "Your Outpost" or verified)
         local function dismantleState(tag)
             local parts = {}
             for _, m in ipairs({ "canDismantle", "isPublic", "isForSale", "getBuildState" }) do
@@ -353,6 +355,16 @@ on("MainBarGUI::_NV_update", function(self)
         b:_changeTown(near:isTown())
         dbg("fix: building town now " .. townInfo(b:getTown()))
         dismantleState("after move")
+        if REGISTER_WITH_TOWN and isNewOutpost then
+            trace("register: calling outpost:removeBuilding / realTown:addBuilding")
+            local okr, errr = pcall(function()
+                local rt = near:isTown()
+                outpost:removeBuilding(b)
+                rt:addBuilding(b, false, false, false)
+            end)
+            dbg("fix: register with town ok=" .. tostring(okr) .. (okr and "" or (" err=" .. tostring(errr))))
+            dismantleState("after register")
+        end
         local okf, fac = pcall(function() return b:getFaction():getName() end)
         dbg("fix: building faction = " .. (okf and tostring(fac) or "?"))
         local realTown = near:isTown()
@@ -365,7 +377,6 @@ on("MainBarGUI::_NV_update", function(self)
             dbg("fix: town now " .. townInfo(realTown))
             dismantleState("after recalc")
         end
-        local isNewOutpost = outpostName ~= nameOfTown(near) and (outpostName == "Your Outpost" or verified)
         if DESTROY_OUTPOST and not isNewOutpost then
             dbg("fix: NOT destroying '" .. tostring(outpostName) .. "' - can't confirm it is the outpost we just created")
         end
