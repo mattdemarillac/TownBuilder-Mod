@@ -94,6 +94,29 @@ local function materialsInfo(buildState)
     return ok and text or "?"
 end
 
+-- Every way the game can name the town a building belongs to. For a moved building these may disagree:
+-- getTown() is the pointer we changed, getCurrentTownLocation() is where the game thinks it physically is.
+function util.townNames(building)
+    local parts = {}
+    for _, method in ipairs({ "getTown", "getRealTown", "getCurrentTownLocation" }) do
+        local ok, town = pcall(function()
+            return building[method](building)
+        end)
+        parts[#parts + 1] = method .. "=" .. (ok and tostring(util.nameOfTown(town)) or "?")
+    end
+    local okHandle, handle = pcall(function()
+        return building:getTownHandle()
+    end)
+    parts[#parts + 1] = "townHandle=" .. (okHandle and tostring(handle) or "?")
+    for _, field in ipairs({ "isFurnitureOf", "isOutsideFurniture", "entitiesLoaded", "visible", "destroyed" }) do
+        local okField, value = pcall(function()
+            return building[field]
+        end)
+        parts[#parts + 1] = field .. "=" .. (okField and tostring(value) or "?")
+    end
+    return table.concat(parts, " ")
+end
+
 -- Readable construction state of a building.
 function util.buildInfo(building)
     local okState, buildState = pcall(function()

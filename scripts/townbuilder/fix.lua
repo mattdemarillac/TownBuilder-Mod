@@ -112,6 +112,7 @@ local function logState(building, tag)
     parts[#parts + 1] = "townHasPlayerBldgs=" .. (okPlayer and tostring(hasPlayerBuildings) or "?")
     dbg("fix: [" .. tag .. "] " .. table.concat(parts, " ") .. " town=" .. tostring(nameOfTown(building:getTown())))
     dbg("fix: [" .. tag .. "] build: " .. util.buildInfo(building))
+    dbg("fix: [" .. tag .. "] where: " .. util.townNames(building))
 end
 
 -- The building's graphics/interior live in its town's TownBuildingsManager. _changeTown only changes the
@@ -257,6 +258,7 @@ on("Building::_NV_onBuildingLoaded", function(self)
                 "vanilla-placed building: " .. tostring(self:getName()) .. " town="
                     .. tostring(nameOfTown(self:getTown())) .. " " .. util.buildInfo(self)
             )
+            trace("vanilla-placed building where: " .. util.townNames(self))
             if not state.vanillaWatched then
                 state.vanillaWatched = true
                 addWatch(self, "vanilla", 60)
