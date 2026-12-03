@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <MeitouPublicized>true</MeitouPublicized>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Meitou.References" Version="0.25.0" />
+    <Reference Include="TownBuilderMeitou"><HintPath>../bin/Release/net11.0/TownBuilderMeitou.dll</HintPath></Reference>
+  </ItemGroup>
+</Project>

@@ -1,0 +1,11 @@
+{
+  "id": "TownBuilder",
+  "apiVersion": 3,
+  "assemblies": [
+    "TownBuilderMeitou.dll"
+  ],
+  "entry": "TownBuilderMeitou.TownBuilderMod",
+  "replacesScripts": [
+    "TownBuilder"
+  ]
+}

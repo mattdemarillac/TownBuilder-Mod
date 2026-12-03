@@ -88,6 +88,35 @@ to turn click placement off.
 
 KenshiLib is GPLv3, so this plugin is GPLv3 too.
 
+## MeitouClient port
+
+The same folder also works in [MeitouClient](https://github.com/VlcekM/MeitouClient), the open-source C# reimplementation of Kenshi.
+Meitou does not load RE_Kenshi plugins and has no hooks for the Lua scripts, so the port is a separate C# code mod:
+`meitou.json` and `TownBuilderMeitou.dll` in the mod folder (source in `meitou/`). Real Kenshi ignores both files, and Meitou ignores
+`RE_Kenshi.json` and `plugin/`.
+
+It uses two Harmony patches:
+
+| Patch | Effect |
+|---|---|
+| `PlacementRules.TownBlock` | lifts "Can't build too close to another town." when the ghost stands inside the radius of a town the player does not own (build mode and the simulation's confirm step both call it) |
+| `ConstructionSystem.TownFor` | a site placed inside a real town joins that town instead of founding a "Your Outpost" |
+
+`"replacesScripts": ["TownBuilder"]` in `meitou.json` stops Meitou's built-in KenshiLua host from also running `scripts/init/townbuilder.lua`.
+Dismantling, builder checks and the on-screen tips are not part of the port.
+
+Build (needs the .NET 11 SDK; it compiles against the `Meitou.References` NuGet package):
+
+```
+cd meitou
+dotnet build -c Release
+cp bin/Release/net11.0/TownBuilderMeitou.dll ..
+```
+
+Install: subscribe on the Workshop (or copy the folder into Kenshi's `mods/`) and enable `TownBuilder` in the Meitou launcher.
+The mod logs `town block lifted at ...` and `site ... joins the town, no outpost` to Meitou's `log.txt` when it acts.
+`meitou/tests/Program.cs` is a small check of the `TownBlock` patch; it has to run against the game's own assemblies.
+
 ## Troubleshooting
 
 Town Builder writes a breadcrumb file, `TownBuilder_trace.log`, in the Kenshi folder. Unlike the KenshiLua log it is
@@ -117,8 +146,10 @@ NOT found`). Please send that file with `TownBuilder_trace.log`.
 | `notices.lua` | the placement tip and "you are in <town>" messages |
 | `fix.lua` | the outpost fix: move the building to the real town, delete the temporary outpost |
 | `ownership.lua` | quiet ownership / import logging |
+| `meitou/` | source of the MeitouClient port (`TownBuilderMod.cs`, `TownForPatch.cs`) |
 | `native/` | source of the native plugin (`native.c`, `native.def`, `build.sh`) |
 | `plugin/` | the built `TownBuilderNative.dll` (loaded through `RE_Kenshi.json`) |
+| `meitou.json`, `TownBuilderMeitou.dll` | the MeitouClient port's manifest and built DLL |
 
 `.luacheckrc` and `stylua.toml` are in the repo for linting and formatting (they are not part of the Workshop upload).
 
