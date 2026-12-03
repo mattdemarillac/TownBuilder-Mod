@@ -58,49 +58,6 @@ local function logBuilders(building, label)
     end
 end
 
--- Watch a building's construction: log when the first builder arrives, when progress starts, and a status
--- line every 10 seconds. Read every frame (buildersThisFrame resets each frame) but only for a short while,
--- because the building could be removed later and reading a freed object would crash the game.
-local function addWatch(building, label, seconds)
-    local now = util.now()
-    state.buildWatches[#state.buildWatches + 1] = {
-        building = building,
-        label = label,
-        startedAt = now,
-        untilTime = now + seconds,
-        nextStatusAt = now + 10,
-    }
-end
-
-local function updateWatch(watch)
-    local buildState = watch.building:getBuildState()
-    local elapsed = util.now() - watch.startedAt
-    if buildState.buildersThisFrame > 0 and not watch.firstBuilderAt then
-        watch.firstBuilderAt = elapsed
-        dbg(string.format("watch[%s]: first builder after %.1fs", watch.label, elapsed))
-    end
-    if buildState.constructionProgress > 0 and not watch.firstProgressAt then
-        watch.firstProgressAt = elapsed
-        dbg(string.format("watch[%s]: progress started after %.1fs (progress=%s)",
-            watch.label, elapsed, tostring(buildState.constructionProgress)))
-    end
-    if buildState.isComplete and not watch.completeAt then
-        watch.completeAt = elapsed
-        dbg(string.format("watch[%s]: COMPLETE after %.1fs", watch.label, elapsed))
-    end
-    if elapsed >= 20 and not watch.firstBuilderAt and not watch.warned then
-        watch.warned = true
-        dbg(string.format("watch[%s]: NO builder after 20s", watch.label))
-        logBuilders(watch.building, "builders@20s")
-    end
-    if util.now() >= watch.nextStatusAt then
-        watch.nextStatusAt = util.now() + 10
-        dbg(string.format("watch[%s]: t=%.0fs firstBuilder=%s town=%s %s", watch.label, elapsed,
-            tostring(watch.firstBuilderAt and string.format("%.1fs", watch.firstBuilderAt)),
-            tostring(nameOfTown(watch.building:getTown())), util.buildInfo(watch.building)))
-    end
-end
-
 -- "Nowhere" is the game's placeholder for unoccupied land, not a real town.
 local function isNowhere(town)
     if town == nil then
@@ -276,9 +233,6 @@ local function fixBatch(buildings)
     end
     destroyOutpost(townList, outpost, outpostName)
     logState(first, "after outpost destroyed")
-    for index = 1, math.min(#buildings, 3) do
-        addWatch(buildings[index], "insert", 120)
-    end
     logBuilders(first, "builders@fix")
     if config.SHOW_TOWN_NOTICE then
         local okName, townName = pcall(function()
@@ -318,21 +272,6 @@ on("Building::_NV_setFaction", function(self, faction, platoon)
 end)
 
 on("Building::_NV_onBuildingLoaded", function(self)
-    local sinceConfirm = util.now() - state.confirmAt
-    if not state.recent() and sinceConfirm < 3 and sinceConfirm >= 0 then
-        -- control sample: what a normally-placed building looks like
-        pcall(function()
-            trace(
-                "vanilla-placed building: " .. tostring(self:getName()) .. " town="
-                    .. tostring(nameOfTown(self:getTown())) .. " " .. util.buildInfo(self)
-            )
-            trace("vanilla-placed building where: " .. util.townNames(self))
-            if not state.vanillaWatched then
-                state.vanillaWatched = true
-                addWatch(self, "vanilla", 60)
-            end
-        end)
-    end
     if not state.recent() then
         return
     end
@@ -359,19 +298,6 @@ end)
 -- Main-thread per-frame tick: do the town surgery a moment after the building exists. ---------------------
 
 on("MainBarGUI::_NV_update", function(self)
-    local watches = state.buildWatches
-    for index = #watches, 1, -1 do
-        local watch = watches[index]
-        local ok, err = pcall(updateWatch, watch)
-        if not ok then
-            dbg("watch[" .. watch.label .. "] error: " .. tostring(err))
-        end
-        if not ok or util.now() > watch.untilTime or watch.completeAt then
-            dbg(string.format("watch[%s]: ended (firstBuilder=%s progressStarted=%s complete=%s)", watch.label,
-                tostring(watch.firstBuilderAt), tostring(watch.firstProgressAt), tostring(watch.completeAt)))
-            table.remove(watches, index)
-        end
-    end
     -- wait until the whole batch has loaded (nothing new for 1.5 s), then fix it in one go
     if #state.pendingBuildings == 0 or (util.now() - state.pendingAt) < 1.5 then
         return

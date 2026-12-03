@@ -22,11 +22,6 @@ local state = {
     -- buildings waiting for the town fix (one confirm can create many), and when the last one loaded
     pendingBuildings = {},
     pendingAt = 0,
-
-    -- construction watches (see fix.lua): how long until a builder shows up, and whether progress starts
-    buildWatches = {},
-    -- the first normally-placed building after a confirm is watched as a control sample
-    vanillaWatched = false,
 }
 
 -- Remember one forced placement ({x, y, z} or nil if the position could not be read).
