@@ -1,0 +1,4 @@
+# Dev-only files: keep them out of the Workshop upload (git archive).
+.luacheckrc export-ignore
+stylua.toml export-ignore
+.gitattributes export-ignore

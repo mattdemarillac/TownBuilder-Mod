@@ -23,3 +23,21 @@ When reporting a bug, please send that file plus `KenshiLua.log`, and your Kensh
 
 **Crash when opening the build menu?** Set `SHOW_TOWN_NOTICE = false` near the top of `scripts/init/townbuilder.lua`
 (turns off the on-screen messages) and tell me whether it made a difference.
+
+## Code layout
+
+`scripts/init/townbuilder.lua` is only the entry point. The logic is split into modules in `scripts/townbuilder/`
+(loaded with `require`):
+
+| Module | Purpose |
+|---|---|
+| `config.lua` | settings (flip a flag here) and the optional `TownBuilder_config.txt` |
+| `log.lua` | trace file, KenshiLua log, on-screen messages, crash-guarded hook registration |
+| `util.lua` | helpers for times, positions and readable descriptions |
+| `state.lua` | state shared between modules |
+| `placement.lua` | build-mode hooks and the Insert key |
+| `notices.lua` | the "press Insert" tip and "you are in <town>" messages |
+| `fix.lua` | the outpost fix: move the building to the real town, delete the temporary outpost |
+| `ownership.lua` | quiet ownership / import logging |
+
+`.luacheckrc` and `stylua.toml` are in the repo for linting and formatting (they are not part of the Workshop upload).
