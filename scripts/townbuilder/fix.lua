@@ -16,7 +16,7 @@ local on, dbg, trace = log.on, log.dbg, log.trace
 local townInfo, nameOfTown = util.townInfo, util.nameOfTown
 
 -- Watch a building's construction: log when the first builder arrives, when progress starts, and a status
--- line every 15 seconds. Read every frame (buildersThisFrame resets each frame) but only for a short while,
+-- line every 10 seconds. Read every frame (buildersThisFrame resets each frame) but only for a short while,
 -- because the building could be removed later and reading a freed object would crash the game.
 local function addWatch(building, label, seconds)
     local now = util.now()
@@ -25,7 +25,7 @@ local function addWatch(building, label, seconds)
         label = label,
         startedAt = now,
         untilTime = now + seconds,
-        nextStatusAt = now + 15,
+        nextStatusAt = now + 10,
     }
 end
 
@@ -45,8 +45,12 @@ local function updateWatch(watch)
         watch.completeAt = elapsed
         dbg(string.format("watch[%s]: COMPLETE after %.1fs", watch.label, elapsed))
     end
+    if elapsed >= 20 and not watch.firstBuilderAt and not watch.warned then
+        watch.warned = true
+        dbg(string.format("watch[%s]: NO builder after 20s", watch.label))
+    end
     if util.now() >= watch.nextStatusAt then
-        watch.nextStatusAt = util.now() + 15
+        watch.nextStatusAt = util.now() + 10
         dbg(string.format("watch[%s]: t=%.0fs firstBuilder=%s town=%s %s", watch.label, elapsed,
             tostring(watch.firstBuilderAt and string.format("%.1fs", watch.firstBuilderAt)),
             tostring(nameOfTown(watch.building:getTown())), util.buildInfo(watch.building)))
