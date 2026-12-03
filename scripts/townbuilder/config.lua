@@ -18,6 +18,9 @@ local settings = {
 
     -- move the building to the real town
     FIX_OUTPOST = true,
+    -- EXPERIMENT: also take the building off the outpost's list and add it to the real town's list
+    -- (Town:removeBuilding / Town:addBuilding), in case builders only look at the town's own list
+    REGISTER_WITH_TOWN = false,
     -- hand the outpost's building visuals (interior etc.) to the real town before deleting it
     MOVE_VISUALS = true,
     -- then delete the outpost this placement created (set false if it crashes)
