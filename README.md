@@ -27,15 +27,52 @@ Buildings you own in a town can be dismantled again.
 
 ## Native plugin
 
-`native/native.c` is a small KenshiLib plugin, cross-compiled for Windows x64 with mingw-w64:
+`native/native.c` is a small KenshiLib plugin written in plain C. It is built with **mingw-w64**, not the Visual
+Studio 2010 toolchain KenshiLib itself needs, because the plugin never passes a C++ object across the DLL boundary:
+it only calls KenshiLib's exported functions through plain pointers (the Windows x64 calling convention is the same
+for both compilers), and it talks to KenshiLua through a C struct of function pointers.
+
+### Building
+
+You need a mingw-w64 **C** compiler targeting x86_64 (the C++ compiler is not needed).
 
 ```
-sudo apt install gcc-mingw-w64-x86-64    # Debian/Ubuntu
-native/build.sh                           # writes plugin/TownBuilderNative.dll
+# Debian / Ubuntu (cross-compiling on Linux)
+sudo apt install gcc-mingw-w64-x86-64
+
+# Windows (MSYS2, "MINGW64" shell)
+pacman -S mingw-w64-x86_64-gcc
+
+native/build.sh        # writes plugin/TownBuilderNative.dll
 ```
 
-It loads through RE_Kenshi (`RE_Kenshi.json`) and uses KenshiLib's own hooking, so it coexists with other plugins.
-Hooks:
+`build.sh` runs one command, which you can also run by hand from the `native/` folder:
+
+```
+x86_64-w64-mingw32-gcc -std=gnu11 -O2 -Wall -shared -o ../plugin/TownBuilderNative.dll native.c native.def -static-libgcc
+```
+
+`native.def` exports the entry point under the C++-mangled name RE_Kenshi looks for (`?startPlugin@@YAXXZ`), mapped to
+the C function `startPluginImpl`. To check a build, run `x86_64-w64-mingw32-objdump -p plugin/TownBuilderNative.dll`:
+the export table must list `?startPlugin@@YAXXZ` and the only imports should be `KERNEL32.dll` and `msvcrt.dll`.
+
+### Installing
+
+Copy `plugin/TownBuilderNative.dll` into the mod folder's `plugin/` directory next to `RE_Kenshi.json`
+(`{"Plugins": ["plugin/TownBuilderNative.dll"]}`). RE_Kenshi loads it at game start; the first lines of
+`TownBuilder_native.log` show whether each hook installed (`status=0` is success).
+
+### Other Kenshi versions
+
+The hooks are found by their mangled export names in `KenshiLib.dll`, which resolves the real addresses for the
+running game, so they follow KenshiLib across versions. What is **not** version-proof: the `PreviewBuilding` field
+offsets and vtable slots near the top of `native.c` (taken from KenshiLib's `Building.h` for Kenshi 1.0.65) and the
+MSVC `std::string` layout used to read the message text. After a Kenshi or KenshiLib update, compare those against the
+new headers before trusting a rebuild.
+
+### What it hooks
+
+It uses KenshiLib's own hooking, so it coexists with other plugins.
 
 | Hook | Purpose |
 |---|---|
@@ -45,8 +82,7 @@ Hooks:
 | `Building::canDismantle` | allow dismantling your own buildings in towns |
 
 The plugin only reads and decides what must be fast; the rules live in `scripts/townbuilder/placement.lua`, reached
-through KenshiLua events (a C port of the KenshiLua SDK handshake, ABI v1). Field offsets come from KenshiLib's
-headers for Kenshi 1.0.65. If the plugin cannot connect to KenshiLua or MyGUI it logs why to
+through KenshiLua events (a C port of the KenshiLua SDK handshake, ABI v1). If the plugin cannot connect to KenshiLua or MyGUI it logs why to
 `TownBuilder_native.log` in the Kenshi folder and does nothing risky. Set `CLICK_PLACEMENT = false` in `config.lua`
 to turn click placement off.
 
