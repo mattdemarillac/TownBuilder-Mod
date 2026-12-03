@@ -26,8 +26,10 @@ local state = {
     pendingBuilding = nil,
     pendingAt = 0,
 
-    -- {building=building, untilTime=time, nextAt=time}: periodic construction-state log after a fix
-    buildWatch = nil,
+    -- construction watches (see fix.lua): how long until a builder shows up, and whether progress starts
+    buildWatches = {},
+    -- the first normally-placed building after a confirm is watched as a control sample
+    vanillaWatched = false,
 }
 
 -- A placement of ours happened within the last 8 seconds.

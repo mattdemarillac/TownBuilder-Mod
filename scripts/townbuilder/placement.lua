@@ -76,6 +76,7 @@ end)
 
 on("BuildModeWindow::confirm", function(self, widget)
     state.confirmAt = util.now()
+    state.vanillaWatched = false
     -- preview is about to be destroyed: forget it
     state.current, state.hoverName, state.hoverAt = nil, nil, -100
     dbg("BuildModeWindow::confirm")

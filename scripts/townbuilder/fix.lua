@@ -15,6 +15,44 @@ local state = require("townbuilder.state")
 local on, dbg, trace = log.on, log.dbg, log.trace
 local townInfo, nameOfTown = util.townInfo, util.nameOfTown
 
+-- Watch a building's construction: log when the first builder arrives, when progress starts, and a status
+-- line every 15 seconds. Read every frame (buildersThisFrame resets each frame) but only for a short while,
+-- because the building could be removed later and reading a freed object would crash the game.
+local function addWatch(building, label, seconds)
+    local now = util.now()
+    state.buildWatches[#state.buildWatches + 1] = {
+        building = building,
+        label = label,
+        startedAt = now,
+        untilTime = now + seconds,
+        nextStatusAt = now + 15,
+    }
+end
+
+local function updateWatch(watch)
+    local buildState = watch.building:getBuildState()
+    local elapsed = util.now() - watch.startedAt
+    if buildState.buildersThisFrame > 0 and not watch.firstBuilderAt then
+        watch.firstBuilderAt = elapsed
+        dbg(string.format("watch[%s]: first builder after %.1fs", watch.label, elapsed))
+    end
+    if buildState.constructionProgress > 0 and not watch.firstProgressAt then
+        watch.firstProgressAt = elapsed
+        dbg(string.format("watch[%s]: progress started after %.1fs (progress=%s)",
+            watch.label, elapsed, tostring(buildState.constructionProgress)))
+    end
+    if buildState.isComplete and not watch.completeAt then
+        watch.completeAt = elapsed
+        dbg(string.format("watch[%s]: COMPLETE after %.1fs", watch.label, elapsed))
+    end
+    if util.now() >= watch.nextStatusAt then
+        watch.nextStatusAt = util.now() + 15
+        dbg(string.format("watch[%s]: t=%.0fs firstBuilder=%s town=%s %s", watch.label, elapsed,
+            tostring(watch.firstBuilderAt and string.format("%.1fs", watch.firstBuilderAt)),
+            tostring(nameOfTown(watch.building:getTown())), util.buildInfo(watch.building)))
+    end
+end
+
 -- "Nowhere" is the game's placeholder for unoccupied land, not a real town.
 local function isNowhere(town)
     if town == nil then
@@ -169,7 +207,7 @@ local function fixBuilding(building, placedPos)
     end
     destroyOutpost(townList, outpost, outpostName)
     logState(building, "after outpost destroyed")
-    state.buildWatch = { building = building, untilTime = util.now() + 45, nextAt = util.now() + 5 }
+    addWatch(building, "insert", 120)
     if config.SHOW_TOWN_NOTICE then
         local okName, townName = pcall(function()
             return realTown:getName()
@@ -215,6 +253,10 @@ on("Building::_NV_onBuildingLoaded", function(self)
                 "vanilla-placed building: " .. tostring(self:getName()) .. " town="
                     .. tostring(nameOfTown(self:getTown())) .. " " .. util.buildInfo(self)
             )
+            if not state.vanillaWatched then
+                state.vanillaWatched = true
+                addWatch(self, "vanilla", 60)
+            end
         end)
     end
     if not state.recent() then
@@ -242,16 +284,17 @@ end)
 -- Main-thread per-frame tick: do the town surgery a moment after the building exists. ---------------------
 
 on("MainBarGUI::_NV_update", function(self)
-    local watch = state.buildWatch
-    if watch ~= nil and util.now() >= watch.nextAt then
-        if util.now() > watch.untilTime then
-            state.buildWatch = nil
-        else
-            watch.nextAt = util.now() + 5
-            pcall(function()
-                dbg("watch: " .. tostring(watch.building:getName()) .. " town="
-                    .. tostring(nameOfTown(watch.building:getTown())) .. " " .. util.buildInfo(watch.building))
-            end)
+    local watches = state.buildWatches
+    for index = #watches, 1, -1 do
+        local watch = watches[index]
+        local ok, err = pcall(updateWatch, watch)
+        if not ok then
+            dbg("watch[" .. watch.label .. "] error: " .. tostring(err))
+        end
+        if not ok or util.now() > watch.untilTime or watch.completeAt then
+            dbg(string.format("watch[%s]: ended (firstBuilder=%s progressStarted=%s complete=%s)", watch.label,
+                tostring(watch.firstBuilderAt), tostring(watch.firstProgressAt), tostring(watch.completeAt)))
+            table.remove(watches, index)
         end
     end
     if state.pendingBuilding == nil or (util.now() - state.pendingAt) < 0.5 then
