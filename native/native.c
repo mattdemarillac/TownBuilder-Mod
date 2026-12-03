@@ -1,0 +1,416 @@
+// Copyright (C) 2026 Matthew de Marillac. GPL-3.0-or-later, see LICENSE.
+
+// TownBuilder native plugin. Thin layer: hooks the places Lua cannot reach (placement click, preview colour,
+// the "too close" message, canDismantle) and hands decisions to the Lua scripts through KenshiLua events.
+#include <windows.h>
+#include <stdio.h>
+#include <string.h>
+
+typedef int (*AddHookFn)(void *target, void *hook, void **original);
+typedef long long (*GetRealAddressFn)(void *stub);
+
+static void log_line(const char *fmt, long long a, long long b, long long c) {
+    FILE *f = fopen("TownBuilder_native.log", "a");
+    if (!f) return;
+    fprintf(f, fmt, a, b, c);
+    fputc('\n', f);
+    fclose(f);
+}
+
+static void log_text(const char *prefix, const char *text) {
+    FILE *f = fopen("TownBuilder_native.log", "a");
+    if (!f) return;
+    fprintf(f, "%s%s\n", prefix, text);
+    fclose(f);
+}
+
+static const char *stdStringData(const void *str);
+
+typedef unsigned char (*CanDismantleFn)(void *self);
+static CanDismantleFn canDismantleOriginal = NULL;
+static int calls = 0;
+
+typedef unsigned char (*IsThePlayerFn)(void *self);
+static IsThePlayerFn isThePlayer = NULL;
+static int overrides = 0;
+
+// The game says no (the building sits in a town that is not our outpost): allow it for our own buildings.
+static unsigned char canDismantleHook(void *self) {
+    unsigned char result = canDismantleOriginal(self);
+    if (!result && isThePlayer && isThePlayer(self)) {
+        if (overrides < 10) {
+            log_line("canDismantle(self=%llx): original=0 but ours -> allowing (override %lld)", (long long)self, overrides, 0);
+        }
+        overrides++;
+        return 1;
+    }
+    if (calls < 3) {
+        log_line("canDismantle(self=%llx) -> %lld (not ours or already true)", (long long)self, result, 0);
+    }
+    calls++;
+    return result;
+}
+
+
+typedef struct lua_State lua_State;
+typedef int (*lua_CFunction)(lua_State *L);
+
+#pragma pack(push, 8)
+typedef struct {
+    const char *name;
+    lua_CFunction function;
+} LuaReg;
+
+typedef struct {
+    unsigned int abiVersion;
+    unsigned int structSize;
+    int (*isInitialized)(void);
+    lua_State *(*getState)(void);
+    const char *(*getVersion)(void);
+    int (*getVersionMajor)(void);
+    int (*getVersionMinor)(void);
+    int (*getVersionPatch)(void);
+    int (*runScript)(const char *, char *, size_t);
+    int (*runString)(const char *, const char *, char *, size_t);
+    int (*dispatchEvent)(const char *, int, char *, size_t);
+    int (*registerFunction)(const char *, lua_CFunction, char *, size_t);
+    int (*registerModule)(const char *, lua_CFunction, char *, size_t);
+    int (*pushObject)(lua_State *, void *, const char *);
+    void *(*checkObject)(lua_State *, int, const char *);
+    void *(*testObject)(lua_State *, int, const char *);
+    int (*resolveScriptPath)(const char *, char *, size_t);
+    void (*logInfo)(const char *);
+    void (*logWarning)(const char *);
+    void (*logError)(const char *);
+    void (*logDebug)(const char *);
+    void (*pushNil)(lua_State *);
+    void (*pushNumber)(lua_State *, double);
+    void (*pushInteger)(lua_State *, ptrdiff_t);
+    void (*pushString)(lua_State *, const char *);
+    void (*pushLString)(lua_State *, const char *, size_t);
+    void (*pushBoolean)(lua_State *, int);
+    double (*toNumber)(lua_State *, int);
+    ptrdiff_t (*toInteger)(lua_State *, int);
+    int (*toBoolean)(lua_State *, int);
+    const char *(*toLString)(lua_State *, int, size_t *);
+    int (*type)(lua_State *, int);
+    int (*getTop)(lua_State *);
+    void (*setTop)(lua_State *, int);
+    void (*newTable)(lua_State *);
+    void (*pushCFunction)(lua_State *, lua_CFunction);
+    void (*pushValue)(lua_State *, int);
+    void (*getField)(lua_State *, int, const char *);
+    void (*setField)(lua_State *, int, const char *);
+    void (*getGlobal)(lua_State *, const char *);
+    void (*setGlobal)(lua_State *, const char *);
+    void (*registerFunctions)(lua_State *, const LuaReg *);
+} LuaApi;
+#pragma pack(pop)
+
+typedef int (*LuaGetApiFn)(unsigned int requestedVersion, LuaApi *outApi, size_t outApiSize);
+
+static LuaApi luaApi;
+static int luaApiReady = 0;       // handshake done and TownBuilder_setAllow registered
+static int luaApiTried = 0;       // gave up after a failed handshake: do not retry every frame
+static int luaAnswerSet = 0, luaAnswer = 0;
+static int bridgeLogs = 0;
+
+// Lua calls this from a TownBuilder_PlacementCandidate handler: TownBuilder_setAllow(true/false).
+static int luaSetAllow(lua_State *L) {
+    luaAnswer = luaApi.toBoolean(L, 1) != 0;
+    luaAnswerSet = 1;
+    return 0;
+}
+
+static int ensureLuaBridge(void) {
+    if (luaApiReady) return 1;
+    HMODULE module = GetModuleHandleA("KenshiLua.dll");
+    if (!module) return 0;
+    LuaGetApiFn getApi = (LuaGetApiFn)GetProcAddress(module, "KenshiLua_GetApi");
+    if (!getApi) {
+        if (!luaApiTried) { log_line("bridge: KenshiLua_GetApi missing", 0, 0, 0); luaApiTried = 1; }
+        return 0;
+    }
+    memset(&luaApi, 0, sizeof(luaApi));
+    int status = getApi(1u, &luaApi, sizeof(luaApi));
+    if (status != 0 || luaApi.abiVersion != 1u || !luaApi.isInitialized || !luaApi.dispatchEvent
+        || !luaApi.registerFunction || !luaApi.pushObject || !luaApi.pushBoolean || !luaApi.toBoolean) {
+        if (!luaApiTried) { log_line("bridge: handshake failed status=%lld", status, 0, 0); luaApiTried = 1; }
+        return 0;
+    }
+    if (!luaApi.isInitialized()) return 0;  // Lua not up yet: try again later
+    char error[512] = { 0 };
+    status = luaApi.registerFunction("TownBuilder_setAllow", luaSetAllow, error, sizeof(error));
+    if (status != 0) {
+        if (!luaApiTried) { log_line("bridge: registerFunction failed status=%lld", status, 0, 0); luaApiTried = 1; }
+        return 0;
+    }
+    luaApiReady = 1;
+    log_line("bridge: connected to KenshiLua (structSize=%lld)", (long long)luaApi.structSize, 0, 0);
+    return 1;
+}
+
+// Fire a Lua event with the preview and some booleans. Returns the dispatch status (0 = ok), -1 if unavailable.
+static int fireEvent(const char *name, void *preview, int a, int b, int c, int nbools) {
+    if (!ensureLuaBridge()) return -1;
+    lua_State *L = luaApi.getState();
+    if (!L) return -1;
+    luaApi.pushObject(L, preview, "KenshiLua.PreviewBuilding");
+    int bools[3] = { a, b, c };
+    for (int i = 0; i < nbools; i++) luaApi.pushBoolean(L, bools[i]);
+    char error[512] = { 0 };
+    int status = luaApi.dispatchEvent(name, 1 + nbools, error, sizeof(error));
+    if (status != 0 && bridgeLogs < 5) {
+        log_line("bridge: dispatch failed status=%lld", status, 0, 0);
+        log_line(error, 0, 0, 0);
+        bridgeLogs++;
+    }
+    return status;
+}
+
+// ---- Click placement inside towns ------------------------------------------------------------------------
+// PreviewBuilding field offsets (KenshiLib, Kenshi 1.0.65) and vtable slots.
+#define PB_COLLISION_OK 0x88
+#define PB_CHARACTERS_OK 0x89
+#define PB_FLOOR_OK 0x8A
+#define PB_INDOORS_OK 0x8B
+#define PB_SLOPE_OK 0x8C
+#define PB_NODES_OK 0x8D
+#define PB_BLOCKED_BUILDINGS 0x8E
+#define PB_VALID_GROUND 0x8F
+#define PB_IN_TOWN 0x90
+#define VT_PLACE_FINAL 0xC0
+#define VT_PLACEMENT_VERIFICATION 0xC8
+
+typedef void (*PlacementUpdateFn)(void *self, void *hit, unsigned char *rightUp, unsigned char *leftUp);
+static PlacementUpdateFn placementUpdateOriginal = NULL;
+typedef unsigned char (*VerifyFn)(void *self);
+typedef void (*PlaceFinalFn)(void *self);
+static int clickLogs = 0;
+
+static unsigned char flagAt(void *self, int offset) {
+    return *((unsigned char *)self + offset);
+}
+
+static void *vtableSlot(void *self, int offset) {
+    return *(void **)(*(char **)self + offset);
+}
+
+// All the checks except the town one pass: nothing physically in the way.
+static int otherChecksPass(void *self) {
+    return flagAt(self, PB_CHARACTERS_OK) && flagAt(self, PB_FLOOR_OK) && flagAt(self, PB_INDOORS_OK)
+        && flagAt(self, PB_SLOPE_OK) && flagAt(self, PB_NODES_OK) && flagAt(self, PB_VALID_GROUND)
+        && !flagAt(self, PB_BLOCKED_BUILDINGS);
+}
+
+// The preview is inside a town's area (the game refuses every click there and shows the "too close" message).
+static int insideTown(void *self) {
+    return *(void **)((char *)self + PB_IN_TOWN) != NULL;
+}
+
+// A blue ("outside") colour was requested for the preview since the last placement update: too close to a town
+// even though not inside one.
+static volatile int blueSeen = 0;
+
+// Set every frame by the placement hook: the preview under the cursor can be placed by a click.
+static volatile int hoverCanForce = 0;
+static char lastFlags[160] = "none";
+static int flagLogs = 0;
+
+static void describeFlags(void *self, char *out) {
+    sprintf(out, "inTown=%d coll=%d chars=%d floor=%d indoors=%d slope=%d nodes=%d blocked=%d ground=%d",
+        *(void **)((char *)self + PB_IN_TOWN) != NULL, flagAt(self, PB_COLLISION_OK), flagAt(self, PB_CHARACTERS_OK),
+        flagAt(self, PB_FLOOR_OK), flagAt(self, PB_INDOORS_OK), flagAt(self, PB_SLOPE_OK), flagAt(self, PB_NODES_OK),
+        flagAt(self, PB_BLOCKED_BUILDINGS), flagAt(self, PB_VALID_GROUND));
+}
+
+// Ask Lua whether this blocked-only-by-town preview may be placed. Default (no bridge, no answer) is yes.
+static int decideAllow(void *self, int leftUp, int inside, int blue) {
+    luaAnswerSet = 0;
+    int status = fireEvent("TownBuilder_PlacementCandidate", self, leftUp, inside, blue, 3);
+    if (status == 0 && luaAnswerSet) return luaAnswer;
+    return 1;
+}
+
+// "Cursor is over a GUI widget": the same question the game asks before it accepts a world click, answered by
+// MyGUI itself (InputManager::getMouseFocusWidget). A menu click is also a left-click release, so a click is
+// never forced while the cursor is over a widget. If MyGUI cannot be queried, treat it as over the GUI.
+typedef void *(*GetInstancePtrFn)(void);
+typedef void *(*GetMouseFocusWidgetFn)(void *inputManager);
+typedef const void *(*WidgetGetNameFn)(void *widget);
+static GetInstancePtrFn inputManagerInstance = NULL;
+static GetMouseFocusWidgetFn mouseFocusWidget = NULL;
+static WidgetGetNameFn widgetGetName = NULL;
+
+static void locateMouseOverGui(void) {
+    HMODULE gui = GetModuleHandleA("MyGUIEngine_x64.dll");
+    if (gui) {
+        inputManagerInstance = (GetInstancePtrFn)GetProcAddress(gui, "?getInstancePtr@?$Singleton@VInputManager@MyGUI@@@MyGUI@@SAPEAVInputManager@2@XZ");
+        mouseFocusWidget = (GetMouseFocusWidgetFn)GetProcAddress(gui, "?getMouseFocusWidget@InputManager@MyGUI@@QEBAPEAVWidget@2@XZ");
+        widgetGetName = (WidgetGetNameFn)GetProcAddress(gui, "?getName@Widget@MyGUI@@QEBAAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@XZ");
+    }
+    if (inputManagerInstance && mouseFocusWidget) {
+        log_line("MyGUI mouse-focus lookup located", 0, 0, 0);
+    } else {
+        log_line("MyGUI mouse-focus lookup NOT found: click placement disabled", 0, 0, 0);
+    }
+}
+
+// The widget under the cursor (NULL = none), or (void *)1 if it cannot be determined.
+static void *widgetUnderCursor(void) {
+    if (!inputManagerInstance || !mouseFocusWidget) return (void *)1;
+    void *manager = inputManagerInstance();
+    if (!manager) return (void *)1;
+    return mouseFocusWidget(manager);
+}
+
+static void placementUpdateHook(void *self, void *hit, unsigned char *rightUp, unsigned char *leftUp) {
+    void *widget = widgetUnderCursor();
+    int overGui = widget != NULL;   // unknown counts as "over the GUI": never force
+    int clicked = leftUp && *leftUp && !overGui;
+    int candidate = !overGui && otherChecksPass(self) && (insideTown(self) || blueSeen);
+    hoverCanForce = candidate ? decideAllow(self, clicked, insideTown(self), blueSeen) : 0;
+    blueSeen = 0;
+    describeFlags(self, lastFlags);
+    if (leftUp && *leftUp && flagLogs < 40) {
+        log_line("click flags %lld (forcible=%lld overGui=%lld)", (long long)flagLogs, (long long)hoverCanForce,
+            (long long)overGui);
+        if (widget && widget != (void *)1 && widgetGetName) {
+            const void *name = widgetGetName(widget);
+            char text[96] = "?";
+            if (name) {
+                const char *data = stdStringData(name);
+                unsigned long long size = *(const unsigned long long *)((const char *)name + 0x10);
+                if (data && size > 0 && size < 90) { memcpy(text, data, (size_t)size); text[size] = 0; }
+            }
+            log_text("  widget under cursor: ", text);
+        }
+        log_line(lastFlags, 0, 0, 0);
+        flagLogs++;
+    }
+    if (clicked && hoverCanForce) {
+        VerifyFn verify = (VerifyFn)vtableSlot(self, VT_PLACEMENT_VERIFICATION);
+        unsigned char verified = verify(self);
+        if (clickLogs < 20) {
+            log_line("click blocked by town: verification=%lld", (long long)verified, 0, 0);
+            clickLogs++;
+        }
+        if (verified) {
+            PlaceFinalFn placeFinal = (PlaceFinalFn)vtableSlot(self, VT_PLACE_FINAL);
+            fireEvent("TownBuilder_ForcedPlacement", self, 0, 0, 0, 0);
+            hoverCanForce = 0;
+            // the preview may be destroyed by this call: do not touch self afterwards
+            placeFinal(self);
+            *leftUp = 0;
+            return;
+        }
+    }
+    placementUpdateOriginal(self, hit, rightUp, leftUp);
+}
+
+// Preview colour: PLACEMENT_OUTSIDE (1) is the blue "too close to a town" material, PLACEMENT_VALID (0) is green.
+typedef const void *(*MaterialNameFn)(int result);
+static MaterialNameFn materialNameOriginal = NULL;
+static int colourLogs = 0, staleLogs = 0;
+
+static const void *materialNameHook(int result) {
+    if (result == 1) blueSeen = 1;
+    if (result != 0 && hoverCanForce) {
+        if (colourLogs < 3) {
+            log_line("preview colour: %lld -> valid (1=blue 2=red)", result, 0, 0);
+            colourLogs++;
+        }
+        result = 0;
+    } else if (result != 0 && staleLogs < 12) {
+        log_line("colour %lld stays (not forcible); last flags:", result, 0, 0);
+        log_line(lastFlags, 0, 0, 0);
+        staleLogs++;
+    }
+    return materialNameOriginal(result);
+}
+
+// ---- Hide the "Can't build too close to another town." message --------------------------------------------
+// MSVC2010 x64 std::string: 16-byte inline buffer or heap pointer, size at +0x10, capacity at +0x18.
+static const char *stdStringData(const void *str) {
+    unsigned long long capacity = *(const unsigned long long *)((const char *)str + 0x18);
+    return capacity >= 16 ? *(const char *const *)str : (const char *)str;
+}
+
+static int isTownBlockMessage(const void *str) {
+    if (!str) return 0;
+    const char *text = stdStringData(str);
+    unsigned long long size = *(const unsigned long long *)((const char *)str + 0x10);
+    if (!text || size == 0 || size > 200) return 0;
+    char buffer[208];
+    memcpy(buffer, text, (size_t)size);
+    buffer[size] = 0;
+    return strstr(buffer, "too close to another town") != NULL;
+}
+
+typedef void (*MessageFn)(void *world, const void *message, unsigned char queued);
+static MessageFn messageOriginal = NULL, messageLogOriginal = NULL, messageDOriginal = NULL;
+static int hiddenLogs = 0;
+
+static int hideTownMessage(const void *message) {
+    if (!isTownBlockMessage(message)) return 0;
+    if (hiddenLogs < 5) { log_line("hid message: too close to another town", 0, 0, 0); hiddenLogs++; }
+    return 1;
+}
+static void messageHook(void *world, const void *message, unsigned char queued) {
+    if (!hideTownMessage(message)) messageOriginal(world, message, queued);
+}
+static void messageLogHook(void *world, const void *message, unsigned char queued) {
+    if (!hideTownMessage(message)) messageLogOriginal(world, message, queued);
+}
+static void messageDHook(void *world, const void *message, unsigned char queued) {
+    if (!hideTownMessage(message)) messageDOriginal(world, message, queued);
+}
+
+static void hookMessage(HMODULE lib, AddHookFn addHook, GetRealAddressFn realAddress, const char *name, void *hook, void **original) {
+    void *stub = (void *)GetProcAddress(lib, name);
+    if (!stub) { log_line("message stub missing", 0, 0, 0); return; }
+    int status = addHook((void *)realAddress(stub), hook, original);
+    log_line("message hook status=%lld", status, 0, 0);
+}
+
+static void installClickHook(HMODULE lib, AddHookFn addHook, GetRealAddressFn realAddress) {
+    void *stub = (void *)GetProcAddress(lib, "?_NV_buildingPlacementUpdate@PreviewBuilding@@QEAAXAEAVphysHit@@AEA_N1@Z");
+    if (!stub) { log_line("placementUpdate stub missing", 0, 0, 0); return; }
+    void *target = (void *)realAddress(stub);
+    int status = addHook(target, (void *)placementUpdateHook, (void **)&placementUpdateOriginal);
+    log_line("click hook target=%llx status=%lld", (long long)target, status, 0);
+
+    void *materialStub = (void *)GetProcAddress(lib,
+        "?getPlacementResultMaterialName@PreviewBuilding@@SAAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@W4PlacementResult@1@@Z");
+    if (!materialStub) { log_line("material stub missing", 0, 0, 0); return; }
+    void *materialTarget = (void *)realAddress(materialStub);
+    int materialStatus = addHook(materialTarget, (void *)materialNameHook, (void **)&materialNameOriginal);
+    log_line("colour hook target=%llx status=%lld", (long long)materialTarget, materialStatus, 0);
+
+    static const char *const base = "@GameWorld@@QEAAXAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@_N@Z";
+    char name[200];
+    sprintf(name, "?showPlayerAMessage%s", base);
+    hookMessage(lib, addHook, realAddress, name, (void *)messageHook, (void **)&messageOriginal);
+    sprintf(name, "?showPlayerAMessage_withLog%s", base);
+    hookMessage(lib, addHook, realAddress, name, (void *)messageLogHook, (void **)&messageLogOriginal);
+    sprintf(name, "?showPlayerAMessageD%s", base);
+    hookMessage(lib, addHook, realAddress, name, (void *)messageDHook, (void **)&messageDOriginal);
+}
+
+void startPluginImpl() {
+    log_line("native plugin loaded", 0, 0, 0);
+    HMODULE lib = GetModuleHandleA("KenshiLib.dll");
+    if (!lib) { log_line("KenshiLib.dll not found", 0, 0, 0); return; }
+    AddHookFn addHook = (AddHookFn)GetProcAddress(lib, "?AddHook@KenshiLib@@YA?AW4HookStatus@1@PEAX0PEAPEAX@Z");
+    GetRealAddressFn realAddress = (GetRealAddressFn)GetProcAddress(lib, "?GetRealAddress@KenshiLib@@YA_JPEAX@Z");
+    isThePlayer = (IsThePlayerFn)GetProcAddress(lib, "?isThePlayer@Building@@QEBA_NXZ");
+    log_line("isThePlayer=%llx", (long long)isThePlayer, 0, 0);
+    void *stub = (void *)GetProcAddress(lib, "?_NV_canDismantle@Building@@QEBA_NXZ");
+    log_line("addHook=%llx realAddress=%llx stub=%llx", (long long)addHook, (long long)realAddress, (long long)stub);
+    if (!addHook || !realAddress || !stub) return;
+    void *target = (void *)realAddress(stub);
+    int status = addHook(target, (void *)canDismantleHook, (void **)&canDismantleOriginal);
+    log_line("hook target=%llx status=%lld", (long long)target, status, 0);
+    locateMouseOverGui();
+    installClickHook(lib, addHook, realAddress);
+}

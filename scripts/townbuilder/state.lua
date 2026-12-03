@@ -5,25 +5,22 @@
 local util = require("townbuilder.util")
 
 local state = {
-    -- the PreviewBuilding Insert will place, and when we last saw it (observed only, never altered)
-    current = nil,
-    currentAt = 0,
-
     -- the town under the preview, looked up while the preview is alive and stored as plain text
     hoverName = nil,
     hoverAt = -100,
     hoverLookupAt = -100,
 
-    -- placement we made with Insert: when, and where ({x,y,z}) so only that building is treated as "new"
+    -- placements we forced (by a click) and not yet confirmed: each {x, z, at}. Several ghosts can be placed
+    -- before one confirm; only buildings that load next to one of these are treated as "new".
+    placements = {},
     placedAt = -100,
-    placedPos = nil,
     -- when any build was last confirmed (for comparing with vanilla placements)
     confirmAt = -100,
 
     -- the temporary outpost's Town was constructed at this time
     townBornAt = -100,
-    -- building waiting for the town fix, and when it loaded
-    pendingBuilding = nil,
+    -- buildings waiting for the town fix (one confirm can create many), and when the last one loaded
+    pendingBuildings = {},
     pendingAt = 0,
 
     -- construction watches (see fix.lua): how long until a builder shows up, and whether progress starts
@@ -32,14 +29,46 @@ local state = {
     vanillaWatched = false,
 }
 
--- A placement of ours happened within the last 8 seconds.
-function state.recent()
-    return (util.now() - state.placedAt) < 8
+-- Remember one forced placement ({x, y, z} or nil if the position could not be read).
+function state.addPlacement(pos)
+    local now = util.now()
+    state.placedAt = now
+    local kept = {}
+    for _, placement in ipairs(state.placements) do
+        if now - placement.at < 600 then
+            kept[#kept + 1] = placement
+        end
+    end
+    state.placements = kept
+    if pos then
+        kept[#kept + 1] = { x = pos.x, z = pos.z, at = now }
+    end
 end
 
--- One placement = one fix; never let a later building load be mistaken for it.
+-- Distance from `pos` to the closest remembered placement, or nil if there are none.
+function state.distanceToPlacement(pos)
+    local best
+    for _, placement in ipairs(state.placements) do
+        local distance = util.distBetween(pos, placement)
+        if distance and (best == nil or distance < best) then
+            best = distance
+        end
+    end
+    return best
+end
+
+-- A forced placement is waiting to be built: from the moment it was placed, and again from the confirm
+-- (ghosts can sit unconfirmed for a while), for 8 seconds.
+function state.recent()
+    if #state.placements == 0 then
+        return false
+    end
+    return (util.now() - math.max(state.placedAt, state.confirmAt)) < 8
+end
+
+-- One confirm = one fix; never let a later building load be mistaken for it.
 function state.consumePlacement()
-    state.placedAt, state.townBornAt, state.pendingBuilding, state.placedPos = -100, -100, nil, nil
+    state.placedAt, state.townBornAt, state.pendingBuildings, state.placements = -100, -100, {}, {}
 end
 
 return state

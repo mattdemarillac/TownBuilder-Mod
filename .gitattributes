@@ -2,3 +2,4 @@
 .luacheckrc export-ignore
 stylua.toml export-ignore
 .gitattributes export-ignore
+native/ export-ignore

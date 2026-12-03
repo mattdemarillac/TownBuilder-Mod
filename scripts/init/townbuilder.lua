@@ -2,12 +2,12 @@
 
 -- TownBuilder: build inside existing towns, without creating a player outpost.
 -- Entry point only. The logic lives in scripts/townbuilder/*.lua (loaded with require):
---   config     settings (and the optional TownBuilder_config.txt)
+--   config     settings
 --   log        trace file, KenshiLua log, on-screen messages, crash-guarded hook registration
 --   util       small helpers for times, positions and descriptions
 --   state      state shared between the modules
---   placement  build-mode hooks and the Insert key
---   notices    "press Insert" tip and "you are in <town>" messages
+--   placement  build-mode hooks and the events from the native plugin (TownBuilderNative.dll)
+--   notices    placement tip and "you are in <town>" messages
 --   fix        the outpost fix: move the building to the real town, delete the temporary outpost
 --   ownership  quiet ownership / import logging
 
@@ -26,4 +26,4 @@ for _, name in ipairs({ "placement", "fix", "notices", "ownership" }) do
     end
 end
 
-log.dbg("loaded (place key = Insert)")
+log.dbg("loaded")

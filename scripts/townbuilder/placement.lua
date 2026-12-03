@@ -1,6 +1,7 @@
 -- Copyright (C) 2026 Matthew de Marillac. GPL-3.0-or-later, see LICENSE.
 
--- Build-mode hooks: track the active preview, and the Insert key that places it inside a town.
+-- Build-mode hooks: the town under the preview, and the events from the native plugin that let a plain click
+-- place a building inside a town.
 
 local config = require("townbuilder.config")
 local log = require("townbuilder.log")
@@ -9,15 +10,13 @@ local state = require("townbuilder.state")
 
 local on, dbg, trace = log.on, log.dbg, log.trace
 
--- Observer only: records which preview is active (placePreview does NOT fire in the normal build flow,
--- this does). It never changes the game's answer: it always returns nil.
+-- Observer only: it never changes the game's answer (it always returns nil).
 -- The town under the preview is looked up HERE, while the preview is known to be alive, and stored as plain
 -- text. The per-frame tick in notices.lua never touches the preview object (it can be destroyed between
 -- frames, e.g. when a normal settlement is confirmed, and reading a destroyed object crashes the game).
 on("PreviewBuilding::_NV_placementVerification", function(self, defaultVal)
     log.traceFirst("verify", "hook: placementVerification fired (defaultVal=" .. tostring(defaultVal) .. ")")
     local seenAt = util.now()
-    state.current, state.currentAt = self, seenAt
     state.hoverAt = seenAt
     if config.SHOW_TOWN_NOTICE and (seenAt - state.hoverLookupAt) > 0.2 then
         state.hoverLookupAt = seenAt
@@ -38,46 +37,40 @@ on("PreviewBuilding::_NV_placementVerification", function(self, defaultVal)
     return nil
 end)
 
--- The preview Insert will place; only observed, never altered.
-on("PreviewBuilding::_NV_placePreview", function(self, pos, rot, floor)
-    log.traceFirst("placePreview", "hook: placePreview fired")
-    state.current, state.currentAt = self, util.now()
+-- Events fired by the native plugin (TownBuilderNative.dll), which hooks what Lua cannot reach. The rules live
+-- here, so changing them never needs a rebuild of the DLL.
+
+-- A preview that nothing physically blocks except "too close to a town": may a click place it? The default is
+-- yes; the answer goes back through the native function TownBuilder_setAllow.
+log.on("TownBuilder_PlacementCandidate", function(preview, leftUp, insideTown, blue)
+    log.traceFirst("candidate", "event: PlacementCandidate (leftUp=" .. tostring(leftUp) .. " insideTown="
+        .. tostring(insideTown) .. " blue=" .. tostring(blue) .. ")")
+    if type(TownBuilder_setAllow) == "function" then
+        TownBuilder_setAllow(config.CLICK_PLACEMENT)
+    end
+end)
+
+-- The native plugin is about to place a building itself (a click the game would have refused). Record it so the
+-- outpost fix knows which building is ours.
+local forcedByClick = false
+log.on("TownBuilder_ForcedPlacement", function(preview)
+    local pos = util.posOf(preview)
+    state.addPlacement(pos)
+    forcedByClick = true
+    trace("click placement forced by native plugin: pos=" .. (pos and (pos.x .. "," .. pos.z) or "nil")
+        .. " pending placements=" .. #state.placements)
 end)
 
 on("PreviewBuilding::_NV_placeFinalPreviewBuilding", function(self)
-    state.current, state.hoverName, state.hoverAt = nil, nil, -100
-    dbg("placeFinalPreviewBuilding " .. util.flags(self))
-end)
-
--- Insert: place the preview even where the game says "too close to another town".
-on("InputHandler::keyDownEvent", function(self, key)
-    if key ~= config.PLACE_KEY then
-        return
-    end
-    trace("key: place key pressed (" .. tostring(key) .. ")")
-    if state.current == nil or (util.now() - state.currentAt) > config.FRESH_SECONDS then
-        dbg("place key: no fresh preview (is build mode active?)")
-        return
-    end
-    local preview = state.current
-    state.current = nil
-    local ok, err = pcall(function()
-        if not preview:placementVerification() then
-            error("verification failed")
-        end
-        dbg("place key: placing " .. util.flags(preview))
-        state.placedAt = util.now()
-        state.placedPos = util.posOf(preview)
-        trace("place key: placedPos=" .. (state.placedPos and (state.placedPos.x .. "," .. state.placedPos.z) or "nil"))
-        preview:placeFinalPreviewBuilding()
-    end)
-    dbg("place key result: " .. tostring(ok) .. " " .. tostring(err))
+    state.hoverName, state.hoverAt = nil, -100
+    dbg("placeFinalPreviewBuilding " .. util.flags(self) .. (forcedByClick and " (forced by click)" or ""))
+    forcedByClick = false
 end)
 
 on("BuildModeWindow::confirm", function(self, widget)
     state.confirmAt = util.now()
     state.vanillaWatched = false
     -- preview is about to be destroyed: forget it
-    state.current, state.hoverName, state.hoverAt = nil, nil, -100
+    state.hoverName, state.hoverAt = nil, -100
     dbg("BuildModeWindow::confirm")
 end)

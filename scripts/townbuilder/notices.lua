@@ -1,6 +1,6 @@
 -- Copyright (C) 2026 Matthew de Marillac. GPL-3.0-or-later, see LICENSE.
 
--- On-screen messages while placing: a one-time "press Insert" tip and a "you are in <town>" notice.
+-- On-screen messages while placing: a one-time tip and a "you are in <town>" notice.
 -- Reads only plain text stored by placement.lua, never the preview object itself.
 
 local config = require("townbuilder.config")
@@ -9,7 +9,7 @@ local util = require("townbuilder.util")
 local state = require("townbuilder.state")
 
 local notice = { town = nil, at = -100 }
--- the "press Insert" tip shows once per build-mode session
+-- the tip shows once per build-mode session
 local hintShown, lastActive = false, -100
 
 log.on("MainBarGUI::_NV_update", function(self)
@@ -30,13 +30,13 @@ log.on("MainBarGUI::_NV_update", function(self)
     lastActive = now
     if not hintShown then
         hintShown = true
-        log.notify("Town Builder: press Insert to place a building inside a town")
+        log.notify("Town Builder: click to place a building inside a town")
         -- hold the town notice back for a moment so the tip is readable
         notice.at = util.now()
     end
     local name = state.hoverName
     if name ~= nil and (util.now() - notice.at) > 3 and (name ~= notice.town or (util.now() - notice.at) > 6) then
-        log.notify("Town Builder: you are in " .. name .. " - press Insert to place here")
+        log.notify("Town Builder: you are in " .. name .. " - click to place here")
         notice.at = util.now()
         notice.town = name
     end

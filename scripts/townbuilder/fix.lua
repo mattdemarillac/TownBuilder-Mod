@@ -195,25 +195,29 @@ local function destroyOutpost(townList, outpost, outpostName)
     dbg("fix: destroyed")
 end
 
--- The whole fix for one building. `placedPos` is where Insert placed it.
-local function fixBuilding(building, placedPos)
-    local outpost = building:getTown()
+-- The whole fix for a batch of buildings. One confirm puts every ghost we placed into ONE temporary outpost, so
+-- all of them are moved into the real town before that outpost is deleted. If any building fails to move, the
+-- outpost is left alone rather than orphaning it.
+local function fixBatch(buildings)
+    local first = buildings[1]
+    local outpost = first:getTown()
     if outpost == nil or not outpost:isOutpost() then
         dbg("fix: building not in an outpost, skipping")
         return
     end
     local outpostName = nameOfTown(outpost)
-    local placedDistance = util.distBetween(util.posOf(building), placedPos)
+    local placedDistance = state.distanceToPlacement(util.posOf(first))
     local verified = placedDistance ~= nil and placedDistance <= 60
     dbg(
-        "fix: candidate outpost '" .. tostring(outpostName) .. "' placed-distance="
+        "fix: candidate outpost '" .. tostring(outpostName) .. "' buildings=" .. #buildings .. " placed-distance="
             .. tostring(placedDistance and string.format("%.0f", placedDistance) or "unknown")
     )
 
     local townList = getSharedKing().townList
-    local nearest = findRealTown(building, outpost, townList)
+    local nearest = findRealTown(first, outpost, townList)
     if nearest == nil then
         dbg("fix: no real town in range, leaving outpost")
+        log.notify("Town Builder: no town to join here - kept as a normal outpost")
         return
     end
     if nameOfTown(nearest) == outpostName then
@@ -226,23 +230,35 @@ local function fixBuilding(building, placedPos)
     -- only ever destroy a town we can show is the outpost this placement created
     local isNewOutpost = outpostName ~= nameOfTown(nearest) and (outpostName == "Your Outpost" or verified)
 
-    logState(building, "before move")
-    dbg("fix: moving building to " .. townInfo(nearest))
+    logState(first, "before move")
+    dbg("fix: moving " .. #buildings .. " building(s) to " .. townInfo(nearest))
     local realTown = nearest:isTown()
     if realTown == nil then
         dbg("fix: result can't be used as a Town, leaving outpost")
+        log.notify("Town Builder: " .. tostring(nameOfTown(nearest)) .. " can't take buildings - kept as a normal outpost")
         return
     end
-    building:_changeTown(realTown)
-    dbg("fix: building town now " .. townInfo(building:getTown()))
-    logState(building, "after move")
 
-    local okFaction, factionName = pcall(function()
-        return building:getFaction():getName()
-    end)
-    dbg("fix: building faction = " .. (okFaction and tostring(factionName) or "?"))
+    local moved, failed = 0, 0
+    for _, building in ipairs(buildings) do
+        local okMove, err = pcall(function()
+            local current = building:getTown()
+            if current ~= nil and nameOfTown(current) == outpostName and current:isOutpost() then
+                building:_changeTown(realTown)
+                moved = moved + 1
+            else
+                dbg("fix: " .. tostring(building:getName()) .. " is already in " .. tostring(nameOfTown(current)))
+            end
+        end)
+        if not okMove then
+            failed = failed + 1
+            dbg("fix: move failed for a building: " .. tostring(err))
+        end
+    end
+    dbg("fix: moved=" .. moved .. " failed=" .. failed .. " first now in " .. townInfo(first:getTown()))
+    logState(first, "after move")
     refreshTown(realTown)
-    logState(building, "after recalc")
+    logState(first, "after recalc")
 
     if not config.DESTROY_OUTPOST then
         return
@@ -251,19 +267,26 @@ local function fixBuilding(building, placedPos)
         dbg("fix: NOT destroying '" .. tostring(outpostName) .. "' - can't confirm it is the outpost we just created")
         return
     end
+    if failed > 0 then
+        dbg("fix: NOT destroying '" .. tostring(outpostName) .. "' - " .. failed .. " building(s) failed to move")
+        return
+    end
     if config.MOVE_VISUALS then
-        moveVisuals(building, outpost, realTown)
+        moveVisuals(first, outpost, realTown)
     end
     destroyOutpost(townList, outpost, outpostName)
-    logState(building, "after outpost destroyed")
-    addWatch(building, "insert", 120)
-    logBuilders(building, "builders@fix")
+    logState(first, "after outpost destroyed")
+    for index = 1, math.min(#buildings, 3) do
+        addWatch(buildings[index], "insert", 120)
+    end
+    logBuilders(first, "builders@fix")
     if config.SHOW_TOWN_NOTICE then
         local okName, townName = pcall(function()
             return realTown:getName()
         end)
         local shownName = tostring(okName and townName or "town")
-        log.notify("Town Builder: building added to " .. shownName .. " (no outpost created)")
+        local count = #buildings == 1 and "building" or (#buildings .. " buildings")
+        log.notify("Town Builder: " .. count .. " added to " .. shownName .. " (no outpost created)")
     end
 end
 
@@ -315,15 +338,16 @@ on("Building::_NV_onBuildingLoaded", function(self)
     end
     local ok, err = pcall(function()
         dbg("building loaded: " .. tostring(self:getName()) .. " town: " .. townInfo(self:getTown()))
-        if config.FIX_OUTPOST and state.pendingBuilding == nil and (util.now() - state.townBornAt) < 8 then
-            local distance = util.distBetween(util.posOf(self), state.placedPos)
-            if distance ~= nil and distance > 60 then
-                dbg("ignoring loaded building " .. tostring(self:getName()) .. ": " .. string.format("%.0f", distance)
-                    .. " units from where we placed")
+        if config.FIX_OUTPOST and (util.now() - state.townBornAt) < 8 then
+            local distance = state.distanceToPlacement(util.posOf(self))
+            if distance == nil or distance > 60 then
+                dbg("ignoring loaded building " .. tostring(self:getName()) .. ": "
+                    .. (distance and string.format("%.0f", distance) or "unknown") .. " units from where we placed")
             else
-                state.pendingBuilding, state.pendingAt = self, util.now()
-                local shown = distance and string.format("%.0f", distance) or "unknown"
-                trace("pending building accepted (dist=" .. shown .. ")")
+                state.pendingBuildings[#state.pendingBuildings + 1] = self
+                state.pendingAt = util.now()
+                trace("pending building accepted (dist=" .. string.format("%.0f", distance) .. ", total="
+                    .. #state.pendingBuildings .. ")")
             end
         end
     end)
@@ -348,14 +372,14 @@ on("MainBarGUI::_NV_update", function(self)
             table.remove(watches, index)
         end
     end
-    if state.pendingBuilding == nil or (util.now() - state.pendingAt) < 0.5 then
+    -- wait until the whole batch has loaded (nothing new for 1.5 s), then fix it in one go
+    if #state.pendingBuildings == 0 or (util.now() - state.pendingAt) < 1.5 then
         return
     end
-    local building = state.pendingBuilding
-    local placedPos = state.placedPos
-    -- this placement is now used up, whatever happens below
+    local buildings = state.pendingBuildings
+    -- this confirm is now used up, whatever happens below
+    local ok, err = pcall(fixBatch, buildings)
     state.consumePlacement()
-    local ok, err = pcall(fixBuilding, building, placedPos)
     if not ok then
         dbg("fix error: " .. tostring(err))
     end

@@ -5,6 +5,8 @@ max_line_length = 120
 read_globals = {
     "Events", "KenshiLua", "BinaryVersion", "BinaryVersion_KenshiPlatform", "RE_Kenshi",
     "getGameWorld", "getSharedKing",
+    -- registered by TownBuilderNative.dll (native/native.c)
+    "TownBuilder_setAllow",
     -- possible version globals probed by log.lua
     "RE_KENSHI_VERSION", "RE_KenshiVersion",
 }

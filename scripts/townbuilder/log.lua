@@ -109,7 +109,7 @@ function log.logEnvironment()
     log.trace("==== TownBuilder start ====")
     log.trace(
         "env: lua=" .. tostring(_VERSION) .. " jit=" .. tostring(jit and jit.version) .. " io=" .. tostring(io ~= nil)
-            .. " os=" .. tostring(jit and jit.os) .. " PLACE_KEY=" .. tostring(config.PLACE_KEY)
+            .. " os=" .. tostring(jit and jit.os)
     )
     pcall(function()
         log.trace(
