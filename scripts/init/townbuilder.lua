@@ -155,6 +155,7 @@ local current, currentAt = nil, 0
 local function now() local ok, t = pcall(os.clock); return ok and t or 0 end
 
 local placedAt = -100
+local confirmAt = -100   -- when a build was last confirmed (any placement)
 local function recent() return (now() - placedAt) < 8 end
 local townBornAt = -100
 local pendingBuilding, pendingAt = nil, 0
@@ -174,6 +175,23 @@ local function nameOfTown(t)
     local ok, n = pcall(function() return t:getName() end)
     return ok and tostring(n) or nil
 end
+
+local function buildInfo(b)   -- readable construction state of a building, every field probed safely
+    local parts = {}
+    local okS, st = pcall(function() return b:getBuildState() end)
+    if not okS or st == nil then return "buildState=?" end
+    for _, f in ipairs({ "isComplete", "isPaused", "isDismantled", "constructionProgress", "totalMats", "buildersThisFrame", "buildTimeMult", "pathThreshold" }) do
+        local okf, v = pcall(function() return st[f] end)
+        parts[#parts + 1] = f .. "=" .. (okf and tostring(v) or "?")
+    end
+    local okm, mm = pcall(function() return st:materialsEmpty() end)
+    parts[#parts + 1] = "materialsEmpty=" .. (okm and tostring(mm) or "?")
+    local okd, d = pcall(function() return tostring(b.designation) end)
+    parts[#parts + 1] = "designation=" .. (okd and d or "?")
+    return table.concat(parts, " ")
+end
+local buildWatch = nil   -- {b=building, untilT=time, nextAt=time}: periodic construction-state log after a fix
+
 local function consumePlacement()   -- one placement = one fix; never let a later load be mistaken for it
     placedAt, townBornAt, pendingBuilding, placedPos = -100, -100, nil, nil
 end
@@ -257,6 +275,9 @@ on("Building::_NV_setFaction", function(self, faction, platoon)
     if not ok then dbg("setFaction report error: " .. tostring(err)) end
 end)
 on("Building::_NV_onBuildingLoaded", function(self)
+    if not recent() and (now() - confirmAt) < 3 and (now() - confirmAt) >= 0 then
+        pcall(function() trace("vanilla-placed building: " .. tostring(self:getName()) .. " town=" .. tostring(nameOfTown(self:getTown())) .. " " .. buildInfo(self)) end)
+    end
     if not recent() then return end
     local ok, err = pcall(function()
         dbg("building loaded: " .. tostring(self:getName()) .. " town: " .. townInfo(self:getTown()))
@@ -301,6 +322,14 @@ end)
 
 -- Main-thread per-frame tick: do the town surgery a moment after the building exists.
 on("MainBarGUI::_NV_update", function(self)
+    if buildWatch ~= nil and now() >= buildWatch.nextAt then
+        local w = buildWatch
+        if now() > w.untilT then buildWatch = nil
+        else
+            w.nextAt = now() + 5
+            pcall(function() dbg("watch: " .. tostring(w.b:getName()) .. " town=" .. tostring(nameOfTown(w.b:getTown())) .. " " .. buildInfo(w.b)) end)
+        end
+    end
     if pendingBuilding == nil or (now() - pendingAt) < 0.5 then return end
     local b = pendingBuilding
     local pp = placedPos
@@ -348,6 +377,7 @@ on("MainBarGUI::_NV_update", function(self)
             local okp, pb = pcall(function() return b:getTown():isTown():isPlayerBuildingsInThisTown() end)
             parts[#parts + 1] = "townHasPlayerBldgs=" .. (okp and tostring(pb) or "?")
             dbg("fix: [" .. tag .. "] " .. table.concat(parts, " ") .. " town=" .. tostring(nameOfTown(b:getTown())))
+            dbg("fix: [" .. tag .. "] build: " .. buildInfo(b))
         end
         dismantleState("before move")
         dbg("fix: moving building to " .. townInfo(near))
@@ -400,6 +430,7 @@ on("MainBarGUI::_NV_update", function(self)
             list:destroy(outpost)
             dbg("fix: destroyed")
             dismantleState("after outpost destroyed")
+            buildWatch = { b = b, untilT = now() + 45, nextAt = now() + 5 }
             if SHOW_TOWN_NOTICE then
                 local okt, tn = pcall(function() return realTown ~= nil and realTown:getName() or near:getName() end)
                 notify("Town Builder: building added to " .. tostring(okt and tn or "town") .. " (no outpost created)")
@@ -410,6 +441,7 @@ on("MainBarGUI::_NV_update", function(self)
 end)
 
 on("BuildModeWindow::confirm", function(self, widget)
+    confirmAt = now()
     current, hoverName, hoverAt = nil, nil, -100   -- preview is about to be destroyed: forget it
     dbg("BuildModeWindow::confirm")
 end)
