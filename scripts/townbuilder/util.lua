@@ -68,6 +68,32 @@ function util.townInfo(town)
     return table.concat(parts, " ")
 end
 
+-- Which materials a construction site needs: "name delivered/total (remaining)" for each. lektor is 1-based.
+local function materialsInfo(buildState)
+    local ok, text = pcall(function()
+        local parts = {}
+        local mats = buildState.mats
+        for index = 1, #mats do
+            local mat = mats[index]
+            local okName, name = pcall(function()
+                return mat.mat:getName()
+            end)
+            if not okName then
+                okName, name = pcall(function()
+                    return mat.mat.name
+                end)
+            end
+            local okLeft, left = pcall(function()
+                return mat:getNumRemaining()
+            end)
+            parts[#parts + 1] = string.format("%s %s/%s (left %s)", okName and tostring(name) or "?",
+                tostring(mat.amountOfMaterials), tostring(mat.buildMatsTotal), okLeft and tostring(left) or "?")
+        end
+        return table.concat(parts, "; ")
+    end)
+    return ok and text or "?"
+end
+
 -- Readable construction state of a building.
 function util.buildInfo(building)
     local okState, buildState = pcall(function()
@@ -91,6 +117,7 @@ function util.buildInfo(building)
         return buildState:materialsEmpty()
     end)
     parts[#parts + 1] = "materialsEmpty=" .. (okEmpty and tostring(empty) or "?")
+    parts[#parts + 1] = "mats=[" .. materialsInfo(buildState) .. "]"
     local okDesignation, designation = pcall(function()
         return tostring(building.designation)
     end)
