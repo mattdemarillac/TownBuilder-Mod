@@ -22,24 +22,24 @@ local util = require("townbuilder.util")
 
 local on, dbg = log.on, log.dbg
 
-local function who(b)
-    local ok, f = pcall(function()
-        return b:getFaction()
+local function factionNameOf(building)
+    local ok, faction = pcall(function()
+        return building:getFaction()
     end)
-    if not ok or f == nil then
+    if not ok or faction == nil then
         return "nil"
     end
-    local ok2, n = pcall(function()
-        return f:getName()
+    local okName, name = pcall(function()
+        return faction:getName()
     end)
-    return ok2 and tostring(n) or tostring(f)
+    return okName and tostring(name) or tostring(faction)
 end
 
-local function name(b)
-    local ok, n = pcall(function()
-        return b:getName()
+local function nameOf(building)
+    local ok, name = pcall(function()
+        return building:getName()
     end)
-    return ok and tostring(n) or "?"
+    return ok and tostring(name) or "?"
 end
 
 on("TitleScreen::importGame", function()
@@ -66,21 +66,21 @@ on("Building::_NV_onBuildingLoaded", function(self)
         return
     end
     lastLoadAt = util.now()
-    local f = who(self)
-    byFaction[f] = (byFaction[f] or 0) + 1
-    if f == "Nameless" then
-        local okt, t = pcall(function()
+    local factionName = factionNameOf(self)
+    byFaction[factionName] = (byFaction[factionName] or 0) + 1
+    if factionName == "Nameless" then
+        local okTown, townName = pcall(function()
             return self:getTown():getName()
         end)
-        playerList[#playerList + 1] = name(self) .. " @ " .. (okt and tostring(t) or "?")
+        playerList[#playerList + 1] = nameOf(self) .. " @ " .. (okTown and tostring(townName) or "?")
     end
 end)
 
 on("MainBarGUI::_NV_update", function(self)
     if importAt ~= nil and lastLoadAt > importAt and (util.now() - lastLoadAt) > 5 then
         local parts = {}
-        for k, v in pairs(byFaction) do
-            parts[#parts + 1] = k .. "=" .. v
+        for factionName, count in pairs(byFaction) do
+            parts[#parts + 1] = factionName .. "=" .. count
         end
         dbg("== IMPORT SUMMARY: buildings loaded=" .. loaded .. " by faction: " .. table.concat(parts, ", "))
         dbg("== IMPORT player-owned (Nameless) buildings: " .. #playerList .. " -> " .. table.concat(playerList, "; "))
@@ -89,17 +89,17 @@ on("MainBarGUI::_NV_update", function(self)
 end)
 
 on("Building::_NV_setFaction", function(self, faction, platoon)
-    local fn = "nil"
+    local newName = "nil"
     if faction ~= nil then
-        local ok, n = pcall(function()
+        local ok, name = pcall(function()
             return faction:getName()
         end)
-        fn = ok and tostring(n) or tostring(faction)
+        newName = ok and tostring(name) or tostring(faction)
     end
-    local cur = who(self)
-    if cur ~= fn then
+    local currentName = factionNameOf(self)
+    if currentName ~= newName then
         dbg(
-            "setFaction CHANGE " .. name(self) .. " " .. cur .. " -> " .. fn
+            "setFaction CHANGE " .. nameOf(self) .. " " .. currentName .. " -> " .. newName
                 .. " (buildings loaded so far: " .. loaded .. ")"
         )
     end

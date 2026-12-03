@@ -24,81 +24,81 @@
 local config = require("townbuilder.config")
 local log = require("townbuilder.log")
 local util = require("townbuilder.util")
-local S = require("townbuilder.state")
+local state = require("townbuilder.state")
 
 local on, dbg, trace = log.on, log.dbg, log.trace
 local townInfo, nameOfTown = util.townInfo, util.nameOfTown
 
 -- "Nowhere" is the game's placeholder for unoccupied land, not a real town.
-local function isNowhere(t)
-    if t == nil then
+local function isNowhere(town)
+    if town == nil then
         return false
     end
-    local okn, n = pcall(function()
-        return t:getName()
+    local okName, name = pcall(function()
+        return town:getName()
     end)
-    return okn and n == "Nowhere"
+    return okName and name == "Nowhere"
 end
 
 -- The real town for a building: the one whose radius contains it, else the nearest that isn't "Nowhere".
-local function findRealTown(b, outpost, list)
-    local near = list:getNearestWithinItsRadius(b:getPosition(), true)
-    if not isNowhere(near) then
-        return near
+local function findRealTown(building, outpost, townList)
+    local nearest = townList:getNearestWithinItsRadius(building:getPosition(), true)
+    if not isNowhere(nearest) then
+        return nearest
     end
-    dbg("fix: skipping " .. townInfo(near) .. ", looking for next nearest town")
+    dbg("fix: skipping " .. townInfo(nearest) .. ", looking for next nearest town")
     local except = outpost
     for _ = 1, 8 do
-        local okn, cand = pcall(function()
-            return list:getNearest(b:getPosition(), nil, except)
+        local okNearest, candidate = pcall(function()
+            return townList:getNearest(building:getPosition(), nil, except)
         end)
-        if not okn or cand == nil then
-            dbg("fix: getNearest failed: " .. tostring(cand))
+        if not okNearest or candidate == nil then
+            dbg("fix: getNearest failed: " .. tostring(candidate))
             return nil
         end
-        if not isNowhere(cand) then
-            return cand
+        if not isNowhere(candidate) then
+            return candidate
         end
-        dbg("fix: skipping " .. townInfo(cand))
-        except = cand
+        dbg("fix: skipping " .. townInfo(candidate))
+        except = candidate
     end
     return nil
 end
 
 -- Diagnostics for the parked "dismantle button / builders" issue: log the building's state at each step.
-local function logState(b, tag)
+local function logState(building, tag)
     local parts = {}
-    for _, m in ipairs({ "canDismantle", "isPublic", "isForSale", "getBuildState" }) do
-        local okm, v = pcall(function()
-            return b[m](b)
+    for _, method in ipairs({ "canDismantle", "isPublic", "isForSale", "getBuildState" }) do
+        local okMethod, value = pcall(function()
+            return building[method](building)
         end)
-        parts[#parts + 1] = m .. "=" .. (okm and tostring(v) or "?")
+        parts[#parts + 1] = method .. "=" .. (okMethod and tostring(value) or "?")
     end
-    local okd, dis = pcall(function()
-        return b.isDismantled
+    local okDismantled, dismantled = pcall(function()
+        return building.isDismantled
     end)
-    parts[#parts + 1] = "isDismantled=" .. (okd and tostring(dis) or "?")
-    local okp, pb = pcall(function()
-        return b:getTown():isTown():isPlayerBuildingsInThisTown()
+    parts[#parts + 1] = "isDismantled=" .. (okDismantled and tostring(dismantled) or "?")
+    local okPlayer, hasPlayerBuildings = pcall(function()
+        return building:getTown():isTown():isPlayerBuildingsInThisTown()
     end)
-    parts[#parts + 1] = "townHasPlayerBldgs=" .. (okp and tostring(pb) or "?")
-    dbg("fix: [" .. tag .. "] " .. table.concat(parts, " ") .. " town=" .. tostring(nameOfTown(b:getTown())))
-    dbg("fix: [" .. tag .. "] build: " .. util.buildInfo(b))
+    parts[#parts + 1] = "townHasPlayerBldgs=" .. (okPlayer and tostring(hasPlayerBuildings) or "?")
+    dbg("fix: [" .. tag .. "] " .. table.concat(parts, " ") .. " town=" .. tostring(nameOfTown(building:getTown())))
+    dbg("fix: [" .. tag .. "] build: " .. util.buildInfo(building))
 end
 
 -- The building's graphics/interior live in its town's TownBuildingsManager. _changeTown only changes the
 -- pointer, so hand the outpost's manager contents to the real town's manager BEFORE the outpost is destroyed.
-local function moveVisuals(b, outpost, realTown)
+local function moveVisuals(building, outpost, realTown)
     local ok, err = pcall(function()
-        local fromM = outpost:getBuildingsManager()
-        local toM = realTown:getBuildingsManager()
+        local fromManager = outpost:getBuildingsManager()
+        local toManager = realTown:getBuildingsManager()
         trace(
-            "visuals: fromManager=" .. tostring(fromM) .. " toManager=" .. tostring(toM)
-                .. " building.buildingsManager=" .. tostring(b.buildingsManager)
+            "visuals: fromManager=" .. tostring(fromManager) .. " toManager=" .. tostring(toManager)
+                .. " building.buildingsManager=" .. tostring(building.buildingsManager)
         )
-        if fromM ~= nil and toM ~= nil then
-            fromM:moveBuildingsTo(toM)
-            trace("visuals: moveBuildingsTo done; building.buildingsManager=" .. tostring(b.buildingsManager))
+        if fromManager ~= nil and toManager ~= nil then
+            fromManager:moveBuildingsTo(toManager)
+            trace("visuals: moveBuildingsTo done; building.buildingsManager=" .. tostring(building.buildingsManager))
         end
     end)
     dbg("fix: move visuals to real town ok=" .. tostring(ok) .. (ok and "" or (" err=" .. tostring(err))))
@@ -115,35 +115,35 @@ local function refreshTown(realTown)
 end
 
 -- Delete the temporary outpost (only called once it is confirmed to be the one we created).
-local function destroyOutpost(list, outpost, outpostName)
+local function destroyOutpost(townList, outpost, outpostName)
     dbg("fix: destroying new outpost '" .. tostring(outpostName) .. "'")
     trace("fix: calling townList:destroy")
-    list:destroy(outpost)
+    townList:destroy(outpost)
     dbg("fix: destroyed")
 end
 
 -- The whole fix for one building. `placedPos` is where Insert placed it.
-local function fixBuilding(b, placedPos)
-    local outpost = b:getTown()
+local function fixBuilding(building, placedPos)
+    local outpost = building:getTown()
     if outpost == nil or not outpost:isOutpost() then
         dbg("fix: building not in an outpost, skipping")
         return
     end
     local outpostName = nameOfTown(outpost)
-    local dPlaced = util.distBetween(util.posOf(b), placedPos)
-    local verified = dPlaced ~= nil and dPlaced <= 60
+    local placedDistance = util.distBetween(util.posOf(building), placedPos)
+    local verified = placedDistance ~= nil and placedDistance <= 60
     dbg(
         "fix: candidate outpost '" .. tostring(outpostName) .. "' placed-distance="
-            .. tostring(dPlaced and string.format("%.0f", dPlaced) or "unknown")
+            .. tostring(placedDistance and string.format("%.0f", placedDistance) or "unknown")
     )
 
-    local list = getSharedKing().townList
-    local near = findRealTown(b, outpost, list)
-    if near == nil then
+    local townList = getSharedKing().townList
+    local nearest = findRealTown(building, outpost, townList)
+    if nearest == nil then
         dbg("fix: no real town in range, leaving outpost")
         return
     end
-    if nameOfTown(near) == outpostName then
+    if nameOfTown(nearest) == outpostName then
         dbg(
             "fix: building is already in '" .. tostring(outpostName)
                 .. "' (a real town) - nothing to fix, NOT touching it"
@@ -151,25 +151,25 @@ local function fixBuilding(b, placedPos)
         return
     end
     -- only ever destroy a town we can show is the outpost this placement created
-    local isNewOutpost = outpostName ~= nameOfTown(near) and (outpostName == "Your Outpost" or verified)
+    local isNewOutpost = outpostName ~= nameOfTown(nearest) and (outpostName == "Your Outpost" or verified)
 
-    logState(b, "before move")
-    dbg("fix: moving building to " .. townInfo(near))
-    local realTown = near:isTown()
+    logState(building, "before move")
+    dbg("fix: moving building to " .. townInfo(nearest))
+    local realTown = nearest:isTown()
     if realTown == nil then
         dbg("fix: result can't be used as a Town, leaving outpost")
         return
     end
-    b:_changeTown(realTown)
-    dbg("fix: building town now " .. townInfo(b:getTown()))
-    logState(b, "after move")
+    building:_changeTown(realTown)
+    dbg("fix: building town now " .. townInfo(building:getTown()))
+    logState(building, "after move")
 
-    local okf, fac = pcall(function()
-        return b:getFaction():getName()
+    local okFaction, factionName = pcall(function()
+        return building:getFaction():getName()
     end)
-    dbg("fix: building faction = " .. (okf and tostring(fac) or "?"))
+    dbg("fix: building faction = " .. (okFaction and tostring(factionName) or "?"))
     refreshTown(realTown)
-    logState(b, "after recalc")
+    logState(building, "after recalc")
 
     if not config.DESTROY_OUTPOST then
         return
@@ -179,39 +179,40 @@ local function fixBuilding(b, placedPos)
         return
     end
     if config.MOVE_VISUALS then
-        moveVisuals(b, outpost, realTown)
+        moveVisuals(building, outpost, realTown)
     end
-    destroyOutpost(list, outpost, outpostName)
-    logState(b, "after outpost destroyed")
-    S.buildWatch = { b = b, untilT = util.now() + 45, nextAt = util.now() + 5 }
+    destroyOutpost(townList, outpost, outpostName)
+    logState(building, "after outpost destroyed")
+    state.buildWatch = { building = building, untilTime = util.now() + 45, nextAt = util.now() + 5 }
     if config.SHOW_TOWN_NOTICE then
-        local okt, tn = pcall(function()
+        local okName, townName = pcall(function()
             return realTown:getName()
         end)
-        log.notify("Town Builder: building added to " .. tostring(okt and tn or "town") .. " (no outpost created)")
+        local shownName = tostring(okName and townName or "town")
+        log.notify("Town Builder: building added to " .. shownName .. " (no outpost created)")
     end
 end
 
 -- Track the temporary outpost's creation and the building that lands in it. -------------------------------
 
 on("Town::_CONSTRUCTOR", function(self, data, defaultVal)
-    if S.recent() then
-        local ok, n = pcall(function()
+    if state.recent() then
+        local ok, dataName = pcall(function()
             return data:getName()
         end)
-        S.townBornAt = util.now()
-        dbg("Town constructed shortly after placement! data=" .. (ok and tostring(n) or "?"))
+        state.townBornAt = util.now()
+        dbg("Town constructed shortly after placement! data=" .. (ok and tostring(dataName) or "?"))
     end
     return nil
 end)
 
 on("Building::_NV_setFaction", function(self, faction, platoon)
-    if not S.recent() then
+    if not state.recent() then
         return
     end
     local ok, err = pcall(function()
-        local fn = faction and faction:getName() or "nil"
-        dbg("new building setFaction: " .. tostring(self:getName()) .. " -> " .. tostring(fn)
+        local factionName = faction and faction:getName() or "nil"
+        dbg("new building setFaction: " .. tostring(self:getName()) .. " -> " .. tostring(factionName)
             .. " town: " .. townInfo(self:getTown()))
     end)
     if not ok then
@@ -220,8 +221,8 @@ on("Building::_NV_setFaction", function(self, faction, platoon)
 end)
 
 on("Building::_NV_onBuildingLoaded", function(self)
-    local sinceConfirm = util.now() - S.confirmAt
-    if not S.recent() and sinceConfirm < 3 and sinceConfirm >= 0 then
+    local sinceConfirm = util.now() - state.confirmAt
+    if not state.recent() and sinceConfirm < 3 and sinceConfirm >= 0 then
         -- control sample: what a normally-placed building looks like
         pcall(function()
             trace(
@@ -230,20 +231,20 @@ on("Building::_NV_onBuildingLoaded", function(self)
             )
         end)
     end
-    if not S.recent() then
+    if not state.recent() then
         return
     end
     local ok, err = pcall(function()
         dbg("building loaded: " .. tostring(self:getName()) .. " town: " .. townInfo(self:getTown()))
-        if config.FIX_OUTPOST and S.pendingBuilding == nil and (util.now() - S.townBornAt) < 8 then
-            local d = util.distBetween(util.posOf(self), S.placedPos)
-            if d ~= nil and d > 60 then
-                dbg("ignoring loaded building " .. tostring(self:getName()) .. ": " .. string.format("%.0f", d)
+        if config.FIX_OUTPOST and state.pendingBuilding == nil and (util.now() - state.townBornAt) < 8 then
+            local distance = util.distBetween(util.posOf(self), state.placedPos)
+            if distance ~= nil and distance > 60 then
+                dbg("ignoring loaded building " .. tostring(self:getName()) .. ": " .. string.format("%.0f", distance)
                     .. " units from where we placed")
             else
-                S.pendingBuilding, S.pendingAt = self, util.now()
-                local dist = d and string.format("%.0f", d) or "unknown"
-                trace("pending building accepted (dist=" .. dist .. ")")
+                state.pendingBuilding, state.pendingAt = self, util.now()
+                local shown = distance and string.format("%.0f", distance) or "unknown"
+                trace("pending building accepted (dist=" .. shown .. ")")
             end
         end
     end)
@@ -255,26 +256,26 @@ end)
 -- Main-thread per-frame tick: do the town surgery a moment after the building exists. ---------------------
 
 on("MainBarGUI::_NV_update", function(self)
-    local w = S.buildWatch
-    if w ~= nil and util.now() >= w.nextAt then
-        if util.now() > w.untilT then
-            S.buildWatch = nil
+    local watch = state.buildWatch
+    if watch ~= nil and util.now() >= watch.nextAt then
+        if util.now() > watch.untilTime then
+            state.buildWatch = nil
         else
-            w.nextAt = util.now() + 5
+            watch.nextAt = util.now() + 5
             pcall(function()
-                dbg("watch: " .. tostring(w.b:getName()) .. " town=" .. tostring(nameOfTown(w.b:getTown()))
-                    .. " " .. util.buildInfo(w.b))
+                dbg("watch: " .. tostring(watch.building:getName()) .. " town="
+                    .. tostring(nameOfTown(watch.building:getTown())) .. " " .. util.buildInfo(watch.building))
             end)
         end
     end
-    if S.pendingBuilding == nil or (util.now() - S.pendingAt) < 0.5 then
+    if state.pendingBuilding == nil or (util.now() - state.pendingAt) < 0.5 then
         return
     end
-    local b = S.pendingBuilding
-    local placedPos = S.placedPos
+    local building = state.pendingBuilding
+    local placedPos = state.placedPos
     -- this placement is now used up, whatever happens below
-    S.consumePlacement()
-    local ok, err = pcall(fixBuilding, b, placedPos)
+    state.consumePlacement()
+    local ok, err = pcall(fixBuilding, building, placedPos)
     if not ok then
         dbg("fix error: " .. tostring(err))
     end

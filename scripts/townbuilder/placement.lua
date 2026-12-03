@@ -19,7 +19,7 @@
 local config = require("townbuilder.config")
 local log = require("townbuilder.log")
 local util = require("townbuilder.util")
-local S = require("townbuilder.state")
+local state = require("townbuilder.state")
 
 local on, dbg, trace = log.on, log.dbg, log.trace
 
@@ -30,24 +30,24 @@ local on, dbg, trace = log.on, log.dbg, log.trace
 -- frames, e.g. when a normal settlement is confirmed, and reading a destroyed object crashes the game).
 on("PreviewBuilding::_NV_placementVerification", function(self, defaultVal)
     log.traceFirst("verify", "hook: placementVerification fired (defaultVal=" .. tostring(defaultVal) .. ")")
-    local t0 = util.now()
-    S.current, S.currentAt = self, t0
-    S.hoverAt = t0
-    if config.SHOW_TOWN_NOTICE and (t0 - S.hoverLookupAt) > 0.2 then
-        S.hoverLookupAt = t0
+    local seenAt = util.now()
+    state.current, state.currentAt = self, seenAt
+    state.hoverAt = seenAt
+    if config.SHOW_TOWN_NOTICE and (seenAt - state.hoverLookupAt) > 0.2 then
+        state.hoverLookupAt = seenAt
         local name
         pcall(function()
-            local t = getSharedKing().townList:getNearestWithinItsRadius(self:getPosition(), true)
-            if t ~= nil then
-                local okn, n = pcall(function()
-                    return t:getName()
+            local town = getSharedKing().townList:getNearestWithinItsRadius(self:getPosition(), true)
+            if town ~= nil then
+                local okName, townName = pcall(function()
+                    return town:getName()
                 end)
-                if okn and n ~= nil and n ~= "Nowhere" then
-                    name = tostring(n)
+                if okName and townName ~= nil and townName ~= "Nowhere" then
+                    name = tostring(townName)
                 end
             end
         end)
-        S.hoverName = name
+        state.hoverName = name
     end
     return nil
 end)
@@ -55,11 +55,11 @@ end)
 -- The preview Insert will place; only observed, never altered.
 on("PreviewBuilding::_NV_placePreview", function(self, pos, rot, floor)
     log.traceFirst("placePreview", "hook: placePreview fired")
-    S.current, S.currentAt = self, util.now()
+    state.current, state.currentAt = self, util.now()
 end)
 
 on("PreviewBuilding::_NV_placeFinalPreviewBuilding", function(self)
-    S.current, S.hoverName, S.hoverAt = nil, nil, -100
+    state.current, state.hoverName, state.hoverAt = nil, nil, -100
     dbg("placeFinalPreviewBuilding " .. util.flags(self))
 end)
 
@@ -69,28 +69,28 @@ on("InputHandler::keyDownEvent", function(self, key)
         return
     end
     trace("key: place key pressed (" .. tostring(key) .. ")")
-    if S.current == nil or (util.now() - S.currentAt) > config.FRESH_SECONDS then
+    if state.current == nil or (util.now() - state.currentAt) > config.FRESH_SECONDS then
         dbg("place key: no fresh preview (is build mode active?)")
         return
     end
-    local pv = S.current
-    S.current = nil
+    local preview = state.current
+    state.current = nil
     local ok, err = pcall(function()
-        if not pv:placementVerification() then
+        if not preview:placementVerification() then
             error("verification failed")
         end
-        dbg("place key: placing " .. util.flags(pv))
-        S.placedAt = util.now()
-        S.placedPos = util.posOf(pv)
-        trace("place key: placedPos=" .. (S.placedPos and (S.placedPos.x .. "," .. S.placedPos.z) or "nil"))
-        pv:placeFinalPreviewBuilding()
+        dbg("place key: placing " .. util.flags(preview))
+        state.placedAt = util.now()
+        state.placedPos = util.posOf(preview)
+        trace("place key: placedPos=" .. (state.placedPos and (state.placedPos.x .. "," .. state.placedPos.z) or "nil"))
+        preview:placeFinalPreviewBuilding()
     end)
     dbg("place key result: " .. tostring(ok) .. " " .. tostring(err))
 end)
 
 on("BuildModeWindow::confirm", function(self, widget)
-    S.confirmAt = util.now()
+    state.confirmAt = util.now()
     -- preview is about to be destroyed: forget it
-    S.current, S.hoverName, S.hoverAt = nil, nil, -100
+    state.current, state.hoverName, state.hoverAt = nil, nil, -100
     dbg("BuildModeWindow::confirm")
 end)

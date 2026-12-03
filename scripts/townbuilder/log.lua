@@ -18,45 +18,45 @@
 
 local config = require("townbuilder.config")
 
-local M = {}
+local log = {}
 
 local traceCount = {}
 
 -- Append a line to TownBuilder_trace.log. Opened and closed per line so it survives a hard crash.
-function M.trace(msg)
+function log.trace(msg)
     if not config.TRACE then
         return
     end
     pcall(function()
-        local f = io.open(config.TRACE_FILE, "a")
-        if f then
-            f:write(os.date("%Y-%m-%d %H:%M:%S ") .. msg .. "\n")
-            f:close()
+        local file = io.open(config.TRACE_FILE, "a")
+        if file then
+            file:write(os.date("%Y-%m-%d %H:%M:%S ") .. msg .. "\n")
+            file:close()
         end
     end)
 end
 
 -- First few times only, so a per-frame hook doesn't flood the file.
-function M.traceFirst(key, msg, n)
+function log.traceFirst(key, msg, limit)
     traceCount[key] = (traceCount[key] or 0) + 1
-    if traceCount[key] <= (n or 3) then
-        M.trace(msg)
+    if traceCount[key] <= (limit or 3) then
+        log.trace(msg)
     end
 end
 
 -- KenshiLua log + trace file.
-function M.dbg(msg)
+function log.dbg(msg)
     print("[TownBuilder] " .. msg)
-    M.trace(msg)
+    log.trace(msg)
 end
 
 -- On-screen message, with before/after breadcrumbs to pinpoint a crash.
-function M.notify(msg)
-    M.trace("notify: before '" .. msg .. "'")
+function log.notify(msg)
+    log.trace("notify: before '" .. msg .. "'")
     local ok, err = pcall(function()
         getGameWorld():showPlayerAMessage(msg, false)
     end)
-    M.trace("notify: after ok=" .. tostring(ok) .. (ok and "" or (" err=" .. tostring(err))))
+    log.trace("notify: after ok=" .. tostring(ok) .. (ok and "" or (" err=" .. tostring(err))))
 end
 
 -- Every hook goes through on(): any Lua error is caught, written to the trace file (with traceback) and
@@ -65,37 +65,37 @@ end
 local unpack_ = unpack or table.unpack
 local hookErrors, hookSeq = {}, 0
 
-local function tracebackHandler(e)
-    local tb = ""
+local function tracebackHandler(err)
+    local traceback = ""
     pcall(function()
-        tb = debug.traceback("", 2)
+        traceback = debug.traceback("", 2)
     end)
-    return tostring(e) .. tb
+    return tostring(err) .. traceback
 end
 
-function M.on(event, fn)
+function log.on(event, handler)
     hookSeq = hookSeq + 1
     local id = event .. "#" .. hookSeq
     Events.on(event, function(...)
         if (hookErrors[id] or 0) >= 5 then
             return nil
         end
-        local args = { n = select("#", ...), ... }
+        local args = { count = select("#", ...), ... }
         -- (extra args are captured in a closure: Lua 5.1/LuaJIT xpcall may not forward them)
-        local r = {
+        local result = {
             xpcall(function()
-                return fn(unpack_(args, 1, args.n))
+                return handler(unpack_(args, 1, args.count))
             end, tracebackHandler),
         }
-        if r[1] then
-            return unpack_(r, 2)
+        if result[1] then
+            return unpack_(result, 2)
         end
         hookErrors[id] = (hookErrors[id] or 0) + 1
-        local msg = "ERROR in " .. id .. " (#" .. hookErrors[id] .. "): " .. tostring(r[2])
-        M.trace(msg)
+        local msg = "ERROR in " .. id .. " (#" .. hookErrors[id] .. "): " .. tostring(result[2])
+        log.trace(msg)
         pcall(print, "[TownBuilder] " .. msg)
         if hookErrors[id] >= 5 then
-            M.trace("hook " .. id .. " DISABLED after 5 errors")
+            log.trace("hook " .. id .. " DISABLED after 5 errors")
         end
         return nil
     end)
@@ -103,30 +103,30 @@ end
 
 -- Version info for bug reports: written to both the KenshiLua log and the trace file.
 -- Every probe is wrapped, so a missing API just logs "?" instead of failing.
-local function probe(label, fn)
-    local ok, v = pcall(fn)
-    local line = "env: " .. label .. " = " .. ((ok and v ~= nil) and tostring(v) or "?")
+local function probe(label, read)
+    local ok, value = pcall(read)
+    local line = "env: " .. label .. " = " .. ((ok and value ~= nil) and tostring(value) or "?")
     print("[TownBuilder] " .. line)
-    M.trace(line)
+    log.trace(line)
 end
 
-local function keysOf(t)
+local function keysOf(tbl)
     local keys = {}
-    for name in pairs(t) do
+    for name in pairs(tbl) do
         keys[#keys + 1] = tostring(name)
     end
     table.sort(keys)
     return table.concat(keys, ",")
 end
 
-function M.logEnvironment()
-    M.trace("==== TownBuilder start ====")
-    M.trace(
+function log.logEnvironment()
+    log.trace("==== TownBuilder start ====")
+    log.trace(
         "env: lua=" .. tostring(_VERSION) .. " jit=" .. tostring(jit and jit.version) .. " io=" .. tostring(io ~= nil)
             .. " os=" .. tostring(jit and jit.os) .. " PLACE_KEY=" .. tostring(config.PLACE_KEY)
     )
     pcall(function()
-        M.trace(
+        log.trace(
             "env: getGameWorld=" .. tostring(getGameWorld ~= nil)
                 .. " getSharedKing=" .. tostring(getSharedKing ~= nil)
         )
@@ -140,22 +140,22 @@ function M.logEnvironment()
         return tostring(_VERSION) .. jitInfo
     end)
     probe("Kenshi version", function()
-        local v = BinaryVersion.getKenshiVersion()
-        local ok, str = pcall(function()
-            return v:getVersion()
+        local version = BinaryVersion.getKenshiVersion()
+        local ok, text = pcall(function()
+            return version:getVersion()
         end)
-        return (ok and str ~= nil) and tostring(str) or tostring(v)
+        return (ok and text ~= nil) and tostring(text) or tostring(version)
     end)
     probe("KenshiLua version", function()
-        local v = KenshiLua.version
-        if type(v) == "function" then
-            local ok, r = pcall(v, KenshiLua)
-            if not ok or r == nil then
-                ok, r = pcall(v)
+        local version = KenshiLua.version
+        if type(version) == "function" then
+            local ok, result = pcall(version, KenshiLua)
+            if not ok or result == nil then
+                ok, result = pcall(version)
             end
-            return r
+            return result
         end
-        return v or KenshiLua.VERSION
+        return version or KenshiLua.VERSION
     end)
     probe("BinaryVersion keys", function()
         return keysOf(BinaryVersion)
@@ -171,15 +171,15 @@ function M.logEnvironment()
     end)
     -- Anything else the globals reveal about versions (names containing "version"):
     pcall(function()
-        for k, v in pairs(_G) do
-            local name = tostring(k)
-            if name:lower():find("version") and type(v) ~= "function" then
-                local line = "env: global " .. name .. " = " .. tostring(v)
+        for name, value in pairs(_G) do
+            local label = tostring(name)
+            if label:lower():find("version") and type(value) ~= "function" then
+                local line = "env: global " .. label .. " = " .. tostring(value)
                 print("[TownBuilder] " .. line)
-                M.trace(line)
+                log.trace(line)
             end
         end
     end)
 end
 
-return M
+return log

@@ -20,7 +20,7 @@
 local config = require("townbuilder.config")
 local log = require("townbuilder.log")
 local util = require("townbuilder.util")
-local S = require("townbuilder.state")
+local state = require("townbuilder.state")
 
 local notice = { town = nil, at = -100 }
 -- the "press Insert" tip shows once per build-mode session
@@ -33,7 +33,7 @@ log.on("MainBarGUI::_NV_update", function(self)
     log.traceFirst("tick", "hook: MainBarGUI update fired (notice handler)", 2)
     local now = util.now()
     -- no live preview: not placing (or just confirmed)
-    if (now - S.hoverAt) > 0.3 then
+    if (now - state.hoverAt) > 0.3 then
         notice.town = nil
         -- left build mode: the tip shows again next time
         if (now - lastActive) > 5 then
@@ -48,7 +48,7 @@ log.on("MainBarGUI::_NV_update", function(self)
         -- hold the town notice back for a moment so the tip is readable
         notice.at = util.now()
     end
-    local name = S.hoverName
+    local name = state.hoverName
     if name ~= nil and (util.now() - notice.at) > 3 and (name ~= notice.town or (util.now() - notice.at) > 6) then
         log.notify("Town Builder: you are in " .. name .. " - press Insert to place here")
         notice.at = util.now()

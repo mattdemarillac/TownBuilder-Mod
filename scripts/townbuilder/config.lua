@@ -16,7 +16,7 @@
 
 -- TownBuilder settings. Flip a flag here, or override PLACE_KEY from TownBuilder_config.txt.
 
-local M = {
+local settings = {
     -- quiet ownership logging: import events + faction *changes* only
     LOG_OWNERSHIP = true,
     -- on-screen tip, "you are in <town>" and confirmation messages
@@ -41,17 +41,17 @@ local M = {
 -- Optional TownBuilder_config.txt (in the Kenshi folder) with a line like  PLACE_KEY=211  to rebind the key
 -- (OIS codes: Insert 210, Delete 211, F8 66, F9 67). Useful if Insert clashes with another mod.
 pcall(function()
-    local f = io.open("TownBuilder_config.txt", "r")
-    if not f then
+    local file = io.open("TownBuilder_config.txt", "r")
+    if not file then
         return
     end
-    for line in f:lines() do
-        local k = line:match("^%s*PLACE_KEY%s*=%s*(%d+)")
-        if k then
-            M.PLACE_KEY = tonumber(k)
+    for line in file:lines() do
+        local keyCode = line:match("^%s*PLACE_KEY%s*=%s*(%d+)")
+        if keyCode then
+            settings.PLACE_KEY = tonumber(keyCode)
         end
     end
-    f:close()
+    file:close()
 end)
 
-return M
+return settings

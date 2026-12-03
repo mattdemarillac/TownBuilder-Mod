@@ -18,7 +18,7 @@
 
 local util = require("townbuilder.util")
 
-local S = {
+local state = {
     -- the PreviewBuilding Insert will place, and when we last saw it (observed only, never altered)
     current = nil,
     currentAt = 0,
@@ -40,18 +40,18 @@ local S = {
     pendingBuilding = nil,
     pendingAt = 0,
 
-    -- {b=building, untilT=time, nextAt=time}: periodic construction-state log after a fix
+    -- {building=building, untilTime=time, nextAt=time}: periodic construction-state log after a fix
     buildWatch = nil,
 }
 
 -- A placement of ours happened within the last 8 seconds.
-function S.recent()
-    return (util.now() - S.placedAt) < 8
+function state.recent()
+    return (util.now() - state.placedAt) < 8
 end
 
 -- One placement = one fix; never let a later building load be mistaken for it.
-function S.consumePlacement()
-    S.placedAt, S.townBornAt, S.pendingBuilding, S.placedPos = -100, -100, nil, nil
+function state.consumePlacement()
+    state.placedAt, state.townBornAt, state.pendingBuilding, state.placedPos = -100, -100, nil, nil
 end
 
-return S
+return state

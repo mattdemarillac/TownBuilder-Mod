@@ -17,77 +17,77 @@
 -- Small helpers: time, positions, and readable descriptions of towns and buildings.
 -- Every probe of the game API is wrapped in pcall, so a missing member logs "?" instead of failing.
 
-local M = {}
+local util = {}
 
-function M.now()
-    local ok, t = pcall(os.clock)
-    return ok and t or 0
+function util.now()
+    local ok, clock = pcall(os.clock)
+    return ok and clock or 0
 end
 
 -- Plain {x,y,z} copy of an object's position, or nil.
-function M.posOf(obj)
-    local ok, r = pcall(function()
-        local v = obj:getPosition()
-        return { x = v.x, y = v.y, z = v.z }
+function util.posOf(obj)
+    local ok, pos = pcall(function()
+        local vec = obj:getPosition()
+        return { x = vec.x, y = vec.y, z = vec.z }
     end)
-    if ok and r and type(r.x) == "number" and type(r.z) == "number" then
-        return r
+    if ok and pos and type(pos.x) == "number" and type(pos.z) == "number" then
+        return pos
     end
     return nil
 end
 
-function M.distBetween(a, b)
-    if not a or not b then
+function util.distBetween(from, to)
+    if not from or not to then
         return nil
     end
-    local dx, dz = a.x - b.x, a.z - b.z
+    local dx, dz = from.x - to.x, from.z - to.z
     return math.sqrt(dx * dx + dz * dz)
 end
 
-function M.nameOfTown(t)
-    local ok, n = pcall(function()
-        return t:getName()
+function util.nameOfTown(town)
+    local ok, name = pcall(function()
+        return town:getName()
     end)
-    return ok and tostring(n) or nil
+    return ok and tostring(name) or nil
 end
 
 -- One-line summary of a PreviewBuilding's placement flags.
-function M.flags(self)
-    local ok, s = pcall(function()
+function util.flags(preview)
+    local ok, summary = pcall(function()
         return string.format(
             "inTown=%s coll=%s chars=%s floor=%s indoors=%s slope=%s nodes=%s blocked=%s ground=%s",
-            tostring(self.inTown ~= nil), tostring(self.collisionOK), tostring(self.charactersOK),
-            tostring(self.floorOk), tostring(self.indoorsOK), tostring(self.slopeOK),
-            tostring(self.nodesOk), tostring(self.blockedBuildings), tostring(self.validGround)
+            tostring(preview.inTown ~= nil), tostring(preview.collisionOK), tostring(preview.charactersOK),
+            tostring(preview.floorOk), tostring(preview.indoorsOK), tostring(preview.slopeOK),
+            tostring(preview.nodesOk), tostring(preview.blockedBuildings), tostring(preview.validGround)
         )
     end)
-    return ok and s or "flags-error"
+    return ok and summary or "flags-error"
 end
 
 -- One-line summary of a town.
-function M.townInfo(t)
-    if t == nil then
+function util.townInfo(town)
+    if town == nil then
         return "nil"
     end
     local parts = {}
-    local function probe(label, fn)
-        local ok, v = pcall(fn)
-        parts[#parts + 1] = label .. "=" .. (ok and tostring(v) or "?")
+    local function probe(label, read)
+        local ok, value = pcall(read)
+        parts[#parts + 1] = label .. "=" .. (ok and tostring(value) or "?")
     end
-    probe("name", function() return t:getName() end)
-    probe("outpost", function() return t:isOutpost() end)
-    probe("playerBldgs", function() return t.playerHasBuildingsInThisTown end)
-    probe("level", function() return t.playerTownLevel end)
-    probe("radius", function() return t:getRadius() end)
+    probe("name", function() return town:getName() end)
+    probe("outpost", function() return town:isOutpost() end)
+    probe("playerBldgs", function() return town.playerHasBuildingsInThisTown end)
+    probe("level", function() return town.playerTownLevel end)
+    probe("radius", function() return town:getRadius() end)
     return table.concat(parts, " ")
 end
 
 -- Readable construction state of a building.
-function M.buildInfo(b)
-    local okS, st = pcall(function()
-        return b:getBuildState()
+function util.buildInfo(building)
+    local okState, buildState = pcall(function()
+        return building:getBuildState()
     end)
-    if not okS or st == nil then
+    if not okState or buildState == nil then
         return "buildState=?"
     end
     local parts = {}
@@ -95,21 +95,21 @@ function M.buildInfo(b)
         "isComplete", "isPaused", "isDismantled", "constructionProgress",
         "totalMats", "buildersThisFrame", "buildTimeMult", "pathThreshold",
     }
-    for _, f in ipairs(fields) do
-        local okf, v = pcall(function()
-            return st[f]
+    for _, field in ipairs(fields) do
+        local okField, value = pcall(function()
+            return buildState[field]
         end)
-        parts[#parts + 1] = f .. "=" .. (okf and tostring(v) or "?")
+        parts[#parts + 1] = field .. "=" .. (okField and tostring(value) or "?")
     end
-    local okm, mm = pcall(function()
-        return st:materialsEmpty()
+    local okEmpty, empty = pcall(function()
+        return buildState:materialsEmpty()
     end)
-    parts[#parts + 1] = "materialsEmpty=" .. (okm and tostring(mm) or "?")
-    local okd, d = pcall(function()
-        return tostring(b.designation)
+    parts[#parts + 1] = "materialsEmpty=" .. (okEmpty and tostring(empty) or "?")
+    local okDesignation, designation = pcall(function()
+        return tostring(building.designation)
     end)
-    parts[#parts + 1] = "designation=" .. (okd and d or "?")
+    parts[#parts + 1] = "designation=" .. (okDesignation and designation or "?")
     return table.concat(parts, " ")
 end
 
-return M
+return util
