@@ -132,28 +132,6 @@ local function moveVisuals(building, outpost, realTown)
     dbg("fix: move visuals to real town ok=" .. tostring(ok) .. (ok and "" or (" err=" .. tostring(err))))
 end
 
--- EXPERIMENT (config.REGISTER_WITH_TOWN): _changeTown only changes the building's town pointer. Take the
--- building off the outpost's building list and add it to the real town's list, like a building created
--- directly in that town would be. Both calls need the real Town type (isTown()), not the general town object.
-local function registerWithTown(building, outpost, realTown)
-    trace("register: calling outpostTown:removeBuilding / realTown:addBuilding")
-    local okRemove, errRemove = pcall(function()
-        local outpostTown = outpost:isTown()
-        if outpostTown == nil then
-            error("outpost is not a Town")
-        end
-        outpostTown:removeBuilding(building)
-    end)
-    dbg(
-        "fix: removeBuilding from outpost ok=" .. tostring(okRemove)
-            .. (okRemove and "" or (" err=" .. tostring(errRemove)))
-    )
-    local okAdd, errAdd = pcall(function()
-        realTown:addBuilding(building, false, false, false)
-    end)
-    dbg("fix: addBuilding to real town ok=" .. tostring(okAdd) .. (okAdd and "" or (" err=" .. tostring(errAdd))))
-end
-
 -- Tell the real town that the player now has buildings there (workers then pick the job up).
 local function refreshTown(realTown)
     local ok, err = pcall(function()
@@ -213,10 +191,6 @@ local function fixBuilding(building, placedPos)
     building:_changeTown(realTown)
     dbg("fix: building town now " .. townInfo(building:getTown()))
     logState(building, "after move")
-    if config.REGISTER_WITH_TOWN and isNewOutpost then
-        registerWithTown(building, outpost, realTown)
-        logState(building, "after register")
-    end
 
     local okFaction, factionName = pcall(function()
         return building:getFaction():getName()
