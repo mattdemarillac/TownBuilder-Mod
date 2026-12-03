@@ -15,6 +15,49 @@ local state = require("townbuilder.state")
 local on, dbg, trace = log.on, log.dbg, log.trace
 local townInfo, nameOfTown = util.townInfo, util.nameOfTown
 
+-- Who could be building this? Log every player character: their jobs (BUILD is TaskType 2), how far they are
+-- from the site, and whether they are down or unconscious. Answers "builders did nothing" from the log.
+local function logBuilders(building, label)
+    local ok, err = pcall(function()
+        local sitePos = util.posOf(building)
+        local characters = getGameWorld().player:getAllPlayerCharacters()
+        dbg(label .. ": " .. #characters .. " player characters")
+        for index = 1, math.min(#characters, 40) do
+            local character = characters[index]
+            local okName, name = pcall(function()
+                return character:getName()
+            end)
+            local jobs = {}
+            local okCount, count = pcall(function()
+                return character:getPermajobCount()
+            end)
+            for slot = 0, (okCount and count or 0) - 1 do
+                local okJob, jobName = pcall(function()
+                    return character:getPermajobName(slot)
+                end)
+                local okType, jobType = pcall(function()
+                    return character:getPermajob(slot)
+                end)
+                local shownName = tostring(okJob and jobName or "?")
+                jobs[#jobs + 1] = shownName .. "(" .. tostring(okType and jobType or "?") .. ")"
+            end
+            local distance = util.distBetween(util.posOf(character), sitePos)
+            local okDown, down = pcall(function()
+                return character:isDown()
+            end)
+            local okKo, knockedOut = pcall(function()
+                return character:isUnconcious()
+            end)
+            dbg(string.format("%s: %s jobs=[%s] distance=%s down=%s ko=%s", label, tostring(okName and name or "?"),
+                table.concat(jobs, ","), distance and string.format("%.0f", distance) or "?",
+                tostring(okDown and down), tostring(okKo and knockedOut)))
+        end
+    end)
+    if not ok then
+        dbg(label .. ": builder report failed: " .. tostring(err))
+    end
+end
+
 -- Watch a building's construction: log when the first builder arrives, when progress starts, and a status
 -- line every 10 seconds. Read every frame (buildersThisFrame resets each frame) but only for a short while,
 -- because the building could be removed later and reading a freed object would crash the game.
@@ -48,6 +91,7 @@ local function updateWatch(watch)
     if elapsed >= 20 and not watch.firstBuilderAt and not watch.warned then
         watch.warned = true
         dbg(string.format("watch[%s]: NO builder after 20s", watch.label))
+        logBuilders(watch.building, "builders@20s")
     end
     if util.now() >= watch.nextStatusAt then
         watch.nextStatusAt = util.now() + 10
@@ -213,6 +257,7 @@ local function fixBuilding(building, placedPos)
     destroyOutpost(townList, outpost, outpostName)
     logState(building, "after outpost destroyed")
     addWatch(building, "insert", 120)
+    logBuilders(building, "builders@fix")
     if config.SHOW_TOWN_NOTICE then
         local okName, townName = pcall(function()
             return realTown:getName()
