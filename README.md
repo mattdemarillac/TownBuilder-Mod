@@ -41,3 +41,9 @@ When reporting a bug, please send that file plus `KenshiLua.log`, and your Kensh
 | `ownership.lua` | quiet ownership / import logging |
 
 `.luacheckrc` and `stylua.toml` are in the repo for linting and formatting (they are not part of the Workshop upload).
+
+## License
+
+TownBuilder is free software, released under the **GNU General Public License v3.0 or later** (see `LICENSE`).
+Copyright (C) 2026 Matthew de Marillac. If you share a modified version, please keep this notice and release your
+changes under the same license.
