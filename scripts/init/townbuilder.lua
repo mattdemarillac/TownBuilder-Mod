@@ -10,6 +10,7 @@
 --   notices    placement tip and "you are in <town>" messages
 --   fix        the outpost fix: move the building to the real town, delete the temporary outpost
 --   ownership  quiet ownership / import logging
+--   menu       in-game settings window (F8)
 
 local config = require("townbuilder.config")
 local log = require("townbuilder.log")
@@ -17,7 +18,7 @@ local log = require("townbuilder.log")
 log.logEnvironment()
 
 -- Load each module; if one fails, say so loudly and carry on with the rest.
-for _, name in ipairs({ "placement", "fix", "notices", "ownership" }) do
+for _, name in ipairs({ "placement", "fix", "notices", "ownership", "menu" }) do
     if name ~= "ownership" or config.LOG_OWNERSHIP then
         local ok, err = pcall(require, "townbuilder." .. name)
         if not ok then

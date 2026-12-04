@@ -23,4 +23,43 @@ local settings = {
     DESTROY_OUTPOST = true,
 }
 
+-- Options the in-game menu (F8) can change, and where it saves them. A saved value overrides the default above.
+settings.MENU_KEY = 66 -- OIS key code of the menu hotkey (66 = F8)
+settings.SETTINGS_FILE = "TownBuilder_settings.txt"
+settings.MENU_OPTIONS = {
+    { key = "CLICK_PLACEMENT", label = "Place on click inside towns" },
+    { key = "SHOW_TOWN_NOTICE", label = "Town notices" },
+    { key = "FIX_OUTPOST", label = "Move building to real town" },
+    { key = "MOVE_VISUALS", label = "Move building visuals" },
+    { key = "DESTROY_OUTPOST", label = "Delete the temporary outpost" },
+}
+
+-- Load saved choices (lines of KEY=true|false); unknown keys are ignored.
+pcall(function()
+    local file = io.open(settings.SETTINGS_FILE, "r")
+    if not file then
+        return
+    end
+    for line in file:lines() do
+        local key, value = line:match("^%s*([%w_]+)%s*=%s*(%a+)%s*$")
+        for _, option in ipairs(settings.MENU_OPTIONS) do
+            if option.key == key and (value == "true" or value == "false") then
+                settings[key] = (value == "true")
+            end
+        end
+    end
+    file:close()
+end)
+
+function settings.save()
+    local ok = pcall(function()
+        local file = assert(io.open(settings.SETTINGS_FILE, "w"))
+        for _, option in ipairs(settings.MENU_OPTIONS) do
+            file:write(option.key .. "=" .. tostring(settings[option.key] and true or false) .. "\n")
+        end
+        file:close()
+    end)
+    return ok
+end
+
 return settings
