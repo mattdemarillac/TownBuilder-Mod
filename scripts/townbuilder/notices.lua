@@ -13,7 +13,8 @@ local notice = { town = nil, at = -100 }
 local hintShown, lastActive = false, -100
 
 log.on("MainBarGUI::_NV_update", function(self)
-    if not config.SHOW_TOWN_NOTICE then
+    -- the tips talk about clicking to place inside a town: only true while click placement is on
+    if not config.SHOW_TOWN_NOTICE or not config.CLICK_PLACEMENT then
         return
     end
     log.traceFirst("tick", "hook: MainBarGUI update fired (notice handler)", 2)

@@ -113,6 +113,7 @@ static LuaApi luaApi;
 static int luaApiReady = 0;       // handshake done and TownBuilder_setAllow registered
 static int luaApiTried = 0;       // gave up after a failed handshake: do not retry every frame
 static int luaAnswerSet = 0, luaAnswer = 0;
+static volatile int featureOn = 1;   // Lua's last answer to the placement question (default: on)
 static int bridgeLogs = 0;
 
 // Lua calls this from a TownBuilder_PlacementCandidate handler: TownBuilder_setAllow(true/false).
@@ -228,7 +229,10 @@ static void describeFlags(void *self, char *out) {
 static int decideAllow(void *self, int leftUp, int inside, int blue) {
     luaAnswerSet = 0;
     int status = fireEvent("TownBuilder_PlacementCandidate", self, leftUp, inside, blue, 3);
-    if (status == 0 && luaAnswerSet) return luaAnswer;
+    if (status == 0 && luaAnswerSet) {
+        featureOn = luaAnswer;   // Lua's last answer: when it says no, behave like vanilla (message included)
+        return luaAnswer;
+    }
     return 1;
 }
 
@@ -352,6 +356,7 @@ static MessageFn messageOriginal = NULL, messageLogOriginal = NULL, messageDOrig
 static int hiddenLogs = 0;
 
 static int hideTownMessage(const void *message) {
+    if (!featureOn) return 0;   // click placement is switched off: show the game's normal message
     if (!isTownBlockMessage(message)) return 0;
     if (hiddenLogs < 5) { log_line("hid message: too close to another town", 0, 0, 0); hiddenLogs++; }
     return 1;
