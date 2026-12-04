@@ -5,27 +5,29 @@
 
 local config = require("townbuilder.config")
 local log = require("townbuilder.log")
+local util = require("townbuilder.util")
 
 local window, buttons = nil, {}
 
 local function caption(option)
-    return option.label .. ": " .. (config[option.key] and "ON" or "OFF")
+    return string.upper(option.label) .. ": " .. (config[option.key] and "ON" or "OFF")
 end
 
+-- Sizes are fractions of the screen (like KenshiLua's own windows), so the text stays readable at any resolution
+-- or UI scale. Buttons use the same skin as the KenshiLua hub.
 local function build()
-    local width, height = 340, 60 + 36 * #config.MENU_OPTIONS
-    local viewW, viewH = MyGUI.getViewSize()
-    window = MyGUI.createWindow("Kenshi_WindowCX", math.floor((viewW - width) / 2), math.floor((viewH - height) / 2),
-        width, height, "TownBuilder_Menu", "Window")
-    window:setCaption("Town Builder")
+    local rows = #config.MENU_OPTIONS
+    window = MyGUI.createWindowReal("Kenshi_WindowCX", 0.36, 0.25, 0.28, 0.06 + 0.075 * rows, "TownBuilder_Menu", "Window")
+    window:setCaption("TOWN BUILDER")
     window:on("eventWindowButtonPressed", function(sender, name)
         if name == "close" then
             window:setVisible(false)
         end
     end)
+    local step = 0.9 / rows
     for index, option in ipairs(config.MENU_OPTIONS) do
-        local button = window:createWidget("Button", "Kenshi_Button1", 20, 10 + 36 * (index - 1), width - 60, 30, 0,
-            "TownBuilder_Opt" .. index)
+        local button = window:createWidgetReal("Button", "Kenshi_Button2", 0.04, 0.02 + step * (index - 1), 0.92,
+            step * 0.82, 0, "TownBuilder_Opt" .. index)
         button:setCaption(caption(option))
         button:on("eventMouseButtonClick", function()
             config[option.key] = not config[option.key]
@@ -49,11 +51,22 @@ local function toggle()
     end
 end
 
-log.on("MainBarGUI::pressedKey", function(self, keycode)
-    log.traceFirst("key", "hook: pressedKey keycode=" .. tostring(keycode), 5)
-    if keycode == config.MENU_KEY then
+-- MainBarGUI::pressedKey only sees keys the game has bound (it never reported F8), so listen to the raw key event.
+-- Both hooks may fire for one press: the debounce keeps it to one toggle.
+local lastToggle = -100
+local function onKey(source, keycode)
+    log.traceFirst("key_" .. source, "hook: " .. source .. " keycode=" .. tostring(keycode), 8)
+    if keycode == config.MENU_KEY and (util.now() - lastToggle) > 0.3 then
+        lastToggle = util.now()
         toggle()
     end
+end
+
+log.on("InputHandler::keyDownEvent", function(self, keycode)
+    onKey("keyDownEvent", keycode)
+end)
+log.on("MainBarGUI::pressedKey", function(self, keycode)
+    onKey("pressedKey", keycode)
 end)
 
 log.dbg("menu ready (F8)")
