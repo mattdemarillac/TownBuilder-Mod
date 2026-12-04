@@ -17,6 +17,7 @@ static class TownForPatch
 {
     static bool Prefix(World world, BuildSite site, ref int __result)
     {
+        if (!TownBuilderMod.Settings.JoinTown) return true;
         if (site.Parent is not null) return true;
         if (world.SystemOf<PopulationSystem>()?.Data.Sites is not { } sites) return true;
 

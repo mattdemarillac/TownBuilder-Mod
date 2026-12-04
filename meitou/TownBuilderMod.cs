@@ -13,9 +13,15 @@ public sealed class TownBuilderMod : IMod
 {
     static ModContext? context;
 
+    /// <summary>
+    /// The two switches of the in-game menu (Settings > Mods), same as the native build's F8 menu.
+    /// </summary>
+    internal static readonly TownBuilderSettings Settings = new();
+
     public void Initialize(ModContext modContext)
     {
         context = modContext;
+        modContext.AddSettings(Settings);
         modContext.Harmony.PatchAll(typeof(TownBuilderMod).Assembly);
         modContext.Log("TownBuilder: building inside towns enabled");
     }
@@ -52,11 +58,21 @@ public sealed class TownBuilderMod : IMod
     }
 }
 
+public sealed class TownBuilderSettings
+{
+    [Setting("Place on click inside towns", Hint = "Off: the game's normal 'too close to another town' rule applies.")]
+    public bool ClickPlacement { get; set; } = true;
+
+    [Setting("Move building to real town", Hint = "Off: a site placed in a town founds its own outpost, as in the base game.")]
+    public bool JoinTown { get; set; } = true;
+}
+
 [HarmonyPatch(typeof(PlacementRules), nameof(PlacementRules.TownBlock))]
 static class TownBlockPatch
 {
     static void Postfix(Vector2 at, IReadOnlyList<PlacementTown> towns, string playerFactionId, ref PlacementFailure __result)
     {
+        if (!TownBuilderMod.Settings.ClickPlacement) return;
         if (__result != PlacementFailure.TooCloseToTown) return;
         if (!TownBuilderMod.InsideForeignTown(at, towns, playerFactionId)) return;
 
