@@ -30,7 +30,6 @@ settings.MENU_OPTIONS = {
     { key = "CLICK_PLACEMENT", label = "Place on click inside towns" },
     { key = "SHOW_TOWN_NOTICE", label = "Town notices" },
     { key = "FIX_OUTPOST", label = "Move building to real town" },
-    { key = "MOVE_VISUALS", label = "Move building visuals" },
 }
 
 -- Load saved choices (lines of KEY=true|false); unknown keys are ignored.
