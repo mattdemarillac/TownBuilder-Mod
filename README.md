@@ -102,7 +102,7 @@ It uses two Harmony patches:
 | `PlacementRules.TownBlock` | lifts "Can't build too close to another town." when the ghost stands inside the radius of a town the player does not own (build mode and the simulation's confirm step both call it) |
 | `ConstructionSystem.TownFor` | a site placed inside a real town joins that town instead of founding a "Your Outpost" |
 
-Meitou's built-in KenshiLua host runs `scripts/init/townbuilder.lua` too: it sees the `townbuilder` table the C# mod exposes and loads `scripts/townbuilder/meitou.lua`, which answers the C# questions (may a click place here, should a site join the town) from the same `config.lua`. The C# only exposes facts and applies the answers; the Settings > Mods switches feed Lua's config.
+Meitou's built-in KenshiLua host runs `scripts/init/townbuilder.lua` too: it sees the `townbuilder` table the C# mod exposes and loads `scripts/townbuilder/meitou.lua`, which answers the C# questions (may a click place here, should a site join the town) from the towns the C# reports (`townbuilder.townsAt`) and the same `config.lua`. Without the Lua the mod does nothing (vanilla rules). The C# only exposes facts and applies the answers; the Settings > Mods switches feed Lua's config.
 Dismantling, builder checks and the on-screen tips are not part of the port.
 
 Build (needs the .NET 11 SDK; it compiles against the `Meitou.References` NuGet package):

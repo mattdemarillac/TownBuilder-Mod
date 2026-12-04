@@ -37,18 +37,22 @@ public sealed class TownBuilderMod : IMod
     }
 
     /// <summary>
-    /// Whether the point lies within the radius of any town the player's faction does not own.
+    /// The towns whose radius holds the point: the facts the Lua decides from.
     /// </summary>
-    internal static bool InsideForeignTown(Vector2 at, IReadOnlyList<PlacementTown> towns, string playerFactionId)
+    internal static List<TownFact> TownsHolding(Vector2 at, IReadOnlyList<PlacementTown> towns, string playerFactionId)
     {
+        List<TownFact> held = [];
         foreach (var town in towns)
         {
-            if (town.Town.Type is TownType.NestMarker or TownType.Nest) continue;
-            if (town.PlayerOwned || (playerFactionId.Length > 0 && town.Town.Faction == playerFactionId)) continue;
-            if (Vector2.DistanceSquared(at, town.Position) < town.Radius * town.Radius) return true;
+            float distance = Vector2.Distance(at, town.Position);
+            if (distance >= town.Radius) continue;
+
+            bool ours = town.PlayerOwned || (playerFactionId.Length > 0 && town.Town.Faction == playerFactionId);
+            bool nest = town.Town.Type is TownType.NestMarker or TownType.Nest;
+            held.Add(new TownFact(town.Town.Name, town.Radius, distance, ours, nest, town.Town.Faction ?? ""));
         }
 
-        return false;
+        return held;
     }
 
     static long lastLogTicks;
@@ -83,9 +87,9 @@ static class TownBlockPatch
     static void Postfix(Vector2 at, IReadOnlyList<PlacementTown> towns, string playerFactionId, ref PlacementFailure __result)
     {
         if (__result != PlacementFailure.TooCloseToTown) return;
-        if (!TownBuilderMod.InsideForeignTown(at, towns, playerFactionId)) return;
-        // Lua decides (config.CLICK_PLACEMENT); the facts it gets are the position
-        if (!LuaBridge.Ask("TownBuilder_PlacementCandidate", true, (double)at.X, (double)at.Y)) return;
+        // Lua decides from the towns around the ghost (townbuilder.townsAt) and config.CLICK_PLACEMENT; no Lua, no lift
+        var around = TownBuilderMod.TownsHolding(at, towns, playerFactionId);
+        if (!LuaBridge.Ask("TownBuilder_PlacementCandidate", around, (double)at.X, (double)at.Y)) return;
 
         __result = PlacementFailure.None;
         TownBuilderMod.LogThrottled($"town block lifted at {at.X:0},{at.Y:0}");

@@ -20,22 +20,24 @@ static class TownForPatch
         if (site.Parent is not null) return true;
         if (world.SystemOf<PopulationSystem>()?.Data.Sites is not { } sites) return true;
 
+        List<TownFact> around = [];
         foreach (var town in sites)
         {
-            if (town.Town.Type is TownType.Nest or TownType.NestMarker) continue;
-
             float dx = town.Position.X - site.Position.X;
             float dz = town.Position.Z - site.Position.Z;
-            if (dx * dx + dz * dz >= town.Town.Radius * town.Town.Radius) continue;
+            double distance = Math.Sqrt(dx * dx + dz * dz);
+            if (distance >= town.Town.Radius) continue;
 
-            // Lua decides (config.FIX_OUTPOST); the facts it gets are the site record and the town's name
-            if (!LuaBridge.Ask("TownBuilder_JoinTown", true, site.Record.ToString(), town.Town.Name)) return true;
-
-            __result = 0;
-            TownBuilderMod.Log($"site {site.Record} placed inside {town.Town.Name}: joins the town, no outpost");
-            return false;
+            bool nest = town.Town.Type is TownType.Nest or TownType.NestMarker;
+            around.Add(new TownFact(town.Town.Name, town.Town.Radius, distance, false, nest, town.Town.Faction ?? ""));
         }
 
-        return true;
+        // Lua decides from the towns around the site (townbuilder.townsAt) and config.FIX_OUTPOST; no Lua, an outpost as in the base game
+        if (around.Count == 0 || !LuaBridge.Ask("TownBuilder_JoinTown", around, site.Record.ToString(), (double)site.Position.X, (double)site.Position.Z))
+            return true;
+
+        __result = 0;
+        TownBuilderMod.Log($"site {site.Record} placed inside {around[0].Name}: joins the town, no outpost");
+        return false;
     }
 }

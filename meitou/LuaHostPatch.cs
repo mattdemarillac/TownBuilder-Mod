@@ -1,3 +1,4 @@
+using System.Reflection;
 using HarmonyLib;
 using Meitou.Lua;
 using MoonSharp.Interpreter;
@@ -20,10 +21,17 @@ static class LuaInstallPatch
         if (modId != ModId) return;
 
         sandbox.Expose("townbuilder", "host", _ => DynValue.NewString("meitou"));
+        // The towns whose radius holds the point being asked about: { name, radius, distance, playerOwned, nest, faction } each.
+        sandbox.Expose("townbuilder", "townsAt", _ => LuaBridge.TownsTable(sandbox));
         LuaBridge.Attach(sandbox);
         TownBuilderMod.Log("TownBuilder: Lua functions exposed to " + modId);
     }
 }
+
+/// <summary>
+/// One town as the Lua sees it.
+/// </summary>
+readonly record struct TownFact(string Name, double Radius, double Distance, bool PlayerOwned, bool Nest, string Faction);
 
 /// <summary>
 /// Calls the global functions TownBuilder's Lua defines (scripts/townbuilder/meitou.lua).
@@ -32,6 +40,48 @@ static class LuaBridge
 {
     static LuaSandbox? sandbox;
     static bool synced;
+
+    /// <summary>
+    /// The towns around the point of the question being asked, for <c>townbuilder.townsAt()</c>; empty outside a question.
+    /// </summary>
+    static IReadOnlyList<TownFact> facts = [];
+
+    internal static DynValue TownsTable(LuaSandbox lua)
+    {
+        // LuaSandbox.Script is not public: reach it by reflection
+        var script = (Script)typeof(LuaSandbox).GetProperty("Script", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!.GetValue(lua)!;
+        Table list = new(script);
+        int index = 1;
+        foreach (var fact in facts)
+        {
+            Table row = new(script);
+            row["name"] = fact.Name;
+            row["radius"] = fact.Radius;
+            row["distance"] = fact.Distance;
+            row["playerOwned"] = fact.PlayerOwned;
+            row["nest"] = fact.Nest;
+            row["faction"] = fact.Faction;
+            list[index++] = row;
+        }
+
+        return DynValue.NewTable(list);
+    }
+
+    /// <summary>
+    /// Asks a question with <paramref name="around"/> as the towns <c>townsAt()</c> returns while it runs.
+    /// </summary>
+    internal static bool Ask(string function, IReadOnlyList<TownFact> around, params object[] args)
+    {
+        facts = around;
+        try
+        {
+            return Ask(function, false, args);
+        }
+        finally
+        {
+            facts = [];
+        }
+    }
 
     /// <summary>
     /// Takes the sandbox of a (re)started Lua mod; the menu values go to it again before the next question.
