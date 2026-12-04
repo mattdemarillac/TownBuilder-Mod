@@ -12,7 +12,7 @@ Buildings you own in a town can be dismantled again.
 **Config:** `scripts/townbuilder/config.lua` — `CLICK_PLACEMENT`, `FIX_OUTPOST`, `MOVE_VISUALS`, `DESTROY_OUTPOST`,
 `SHOW_TOWN_NOTICE`, `LOG_OWNERSHIP`. Log: KenshiLua mod folder `logs/KenshiLua.log` (lines tagged `[TownBuilder]`).
 
-**Native plugin:** `plugin/TownBuilderNative.dll` (source in `native/`) covers what Lua cannot reach. See below.
+**Native plugin:** `TownBuilderNative.dll` (source in `native/`) covers what Lua cannot reach. See below.
 
 ## How it works
 
@@ -43,23 +43,23 @@ sudo apt install gcc-mingw-w64-x86-64
 # Windows (MSYS2, "MINGW64" shell)
 pacman -S mingw-w64-x86_64-gcc
 
-native/build.sh        # writes plugin/TownBuilderNative.dll
+native/build.sh        # writes TownBuilderNative.dll
 ```
 
 `build.sh` runs one command, which you can also run by hand from the `native/` folder:
 
 ```
-x86_64-w64-mingw32-gcc -std=gnu11 -O2 -Wall -shared -o ../plugin/TownBuilderNative.dll native.c native.def -static-libgcc
+x86_64-w64-mingw32-gcc -std=gnu11 -O2 -Wall -shared -o ../TownBuilderNative.dll native.c native.def -static-libgcc
 ```
 
 `native.def` exports the entry point under the C++-mangled name RE_Kenshi looks for (`?startPlugin@@YAXXZ`), mapped to
-the C function `startPluginImpl`. To check a build, run `x86_64-w64-mingw32-objdump -p plugin/TownBuilderNative.dll`:
+the C function `startPluginImpl`. To check a build, run `x86_64-w64-mingw32-objdump -p TownBuilderNative.dll`:
 the export table must list `?startPlugin@@YAXXZ` and the only imports should be `KERNEL32.dll` and `msvcrt.dll`.
 
 ### Installing
 
-Copy `plugin/TownBuilderNative.dll` into the mod folder's `plugin/` directory next to `RE_Kenshi.json`
-(`{"Plugins": ["plugin/TownBuilderNative.dll"]}`). RE_Kenshi loads it at game start; the first lines of
+Copy `TownBuilderNative.dll` into the mod folder next to `RE_Kenshi.json`
+(`{"Plugins": ["TownBuilderNative.dll"]}`). RE_Kenshi loads it at game start; the first lines of
 `TownBuilder_native.log` show whether each hook installed (`status=0` is success).
 
 ### Other Kenshi versions
@@ -93,7 +93,7 @@ KenshiLib is GPLv3, so this plugin is GPLv3 too.
 The same folder also works in [MeitouClient](https://github.com/VlcekM/MeitouClient), the open-source C# reimplementation of Kenshi.
 Meitou does not load RE_Kenshi plugins and has no hooks for the Lua scripts, so the port is a separate C# code mod:
 `meitou.json` and `TownBuilderMeitou.dll` in the mod folder (source in `meitou/`). Real Kenshi ignores both files, and Meitou ignores
-`RE_Kenshi.json` and `plugin/`.
+`RE_Kenshi.json` and `TownBuilderNative.dll`.
 
 It uses two Harmony patches:
 
@@ -148,7 +148,7 @@ NOT found`). Please send that file with `TownBuilder_trace.log`.
 | `ownership.lua` | quiet ownership / import logging |
 | `meitou/` | source of the MeitouClient port (`TownBuilderMod.cs`, `TownForPatch.cs`) |
 | `native/` | source of the native plugin (`native.c`, `native.def`, `build.sh`) |
-| `plugin/` | the built `TownBuilderNative.dll` (loaded through `RE_Kenshi.json`) |
+| `TownBuilderNative.dll` | the built native plugin (loaded through `RE_Kenshi.json`) |
 | `meitou.json`, `TownBuilderMeitou.dll` | the MeitouClient port's manifest and built DLL |
 
 `.luacheckrc` and `stylua.toml` are in the repo for linting and formatting (they are not part of the Workshop upload).

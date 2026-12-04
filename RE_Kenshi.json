@@ -1,5 +1,5 @@
 {
     "Plugins": [
-        "plugin/TownBuilderNative.dll"
+        "TownBuilderNative.dll"
     ]
 }
