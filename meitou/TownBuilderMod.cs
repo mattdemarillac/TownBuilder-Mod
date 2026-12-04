@@ -24,6 +24,7 @@ public sealed class TownBuilderMod : IMod
         var group = modContext.AddSettings(Settings);
         group.Changed += _ => PushSettings();
         modContext.Harmony.PatchAll(typeof(TownBuilderMod).Assembly);
+        LinuxEdgeScrollPatch.Apply(modContext.Harmony);
         modContext.Log("TownBuilder: building inside towns enabled");
     }
 
