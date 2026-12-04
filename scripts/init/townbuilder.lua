@@ -12,6 +12,12 @@
 --   ownership  quiet ownership / import logging
 --   menu       in-game settings window (F8)
 
+-- Under Meitou the C# mod exposes a `townbuilder` table (meitou/LuaHostPatch.cs); the RE_Kenshi build has none.
+if townbuilder ~= nil and townbuilder.host ~= nil then
+    require("townbuilder.meitou")
+    return
+end
+
 local config = require("townbuilder.config")
 local log = require("townbuilder.log")
 

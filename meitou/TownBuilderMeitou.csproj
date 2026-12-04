@@ -11,6 +11,10 @@
     <Compile Remove="tests/**" />
   </ItemGroup>
   <ItemGroup>
+    <!-- the publicized set leaves out Meitou.Lua (the built-in KenshiLua host); LuaHostPatch.cs patches its API install -->
+    <Reference Include="$(NuGetPackageRoot)meitou.references/0.25.0/assemblies/$(TargetFramework)/ref/Meitou.Lua.dll" Private="false" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="Meitou.References" Version="0.25.0" />
   </ItemGroup>
 </Project>

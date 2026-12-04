@@ -4,8 +4,5 @@
   "assemblies": [
     "TownBuilderMeitou.dll"
   ],
-  "entry": "TownBuilderMeitou.TownBuilderMod",
-  "replacesScripts": [
-    "TownBuilder"
-  ]
+  "entry": "TownBuilderMeitou.TownBuilderMod"
 }
