@@ -91,7 +91,7 @@ KenshiLib is GPLv3, so this plugin is GPLv3 too.
 ## MeitouClient port
 
 The same folder also works in [MeitouClient](https://github.com/VlcekM/MeitouClient), the open-source C# reimplementation of Kenshi.
-Meitou does not load RE_Kenshi plugins and has no hooks for the Lua scripts, so the port is a separate C# code mod:
+Meitou does not load RE_Kenshi plugins, so the port is a separate C# code mod that bridges to the Lua scripts:
 `meitou.json` and `TownBuilderMeitou.dll` in the mod folder (source in `meitou/`). Real Kenshi ignores both files, and Meitou ignores
 `RE_Kenshi.json` and `TownBuilderNative.dll`.
 
@@ -102,7 +102,7 @@ It uses two Harmony patches:
 | `PlacementRules.TownBlock` | lifts "Can't build too close to another town." when the ghost stands inside the radius of a town the player does not own (build mode and the simulation's confirm step both call it) |
 | `ConstructionSystem.TownFor` | a site placed inside a real town joins that town instead of founding a "Your Outpost" |
 
-`"replacesScripts": ["TownBuilder"]` in `meitou.json` stops Meitou's built-in KenshiLua host from also running `scripts/init/townbuilder.lua`.
+Meitou's built-in KenshiLua host runs `scripts/init/townbuilder.lua` too: it sees the `townbuilder` table the C# mod exposes and loads `scripts/townbuilder/meitou.lua`, which answers the C# questions (may a click place here, should a site join the town) from the same `config.lua`. The C# only exposes facts and applies the answers; the Settings > Mods switches feed Lua's config.
 Dismantling, builder checks and the on-screen tips are not part of the port.
 
 Build (needs the .NET 11 SDK; it compiles against the `Meitou.References` NuGet package):

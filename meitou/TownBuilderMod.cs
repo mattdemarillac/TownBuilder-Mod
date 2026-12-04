@@ -21,9 +21,19 @@ public sealed class TownBuilderMod : IMod
     public void Initialize(ModContext modContext)
     {
         context = modContext;
-        modContext.AddSettings(Settings);
+        var group = modContext.AddSettings(Settings);
+        group.Changed += _ => PushSettings();
         modContext.Harmony.PatchAll(typeof(TownBuilderMod).Assembly);
         modContext.Log("TownBuilder: building inside towns enabled");
+    }
+
+    /// <summary>
+    /// Sends the menu values to the Lua, under the names its config uses.
+    /// </summary>
+    internal static void PushSettings()
+    {
+        LuaBridge.Push("CLICK_PLACEMENT", Settings.ClickPlacement);
+        LuaBridge.Push("FIX_OUTPOST", Settings.JoinTown);
     }
 
     /// <summary>
@@ -72,9 +82,10 @@ static class TownBlockPatch
 {
     static void Postfix(Vector2 at, IReadOnlyList<PlacementTown> towns, string playerFactionId, ref PlacementFailure __result)
     {
-        if (!TownBuilderMod.Settings.ClickPlacement) return;
         if (__result != PlacementFailure.TooCloseToTown) return;
         if (!TownBuilderMod.InsideForeignTown(at, towns, playerFactionId)) return;
+        // Lua decides (config.CLICK_PLACEMENT); the facts it gets are the position
+        if (!LuaBridge.Ask("TownBuilder_PlacementCandidate", true, (double)at.X, (double)at.Y)) return;
 
         __result = PlacementFailure.None;
         TownBuilderMod.LogThrottled($"town block lifted at {at.X:0},{at.Y:0}");

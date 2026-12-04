@@ -17,7 +17,6 @@ static class TownForPatch
 {
     static bool Prefix(World world, BuildSite site, ref int __result)
     {
-        if (!TownBuilderMod.Settings.JoinTown) return true;
         if (site.Parent is not null) return true;
         if (world.SystemOf<PopulationSystem>()?.Data.Sites is not { } sites) return true;
 
@@ -28,6 +27,9 @@ static class TownForPatch
             float dx = town.Position.X - site.Position.X;
             float dz = town.Position.Z - site.Position.Z;
             if (dx * dx + dz * dz >= town.Town.Radius * town.Town.Radius) continue;
+
+            // Lua decides (config.FIX_OUTPOST); the facts it gets are the site record and the town's name
+            if (!LuaBridge.Ask("TownBuilder_JoinTown", true, site.Record.ToString(), town.Town.Name)) return true;
 
             __result = 0;
             TownBuilderMod.Log($"site {site.Record} placed inside {town.Town.Name}: joins the town, no outpost");
