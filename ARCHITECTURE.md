@@ -44,11 +44,6 @@ places the building or does not. The setting, and the choice, never leave Lua.
 - The in-game menu is `scripts/townbuilder/menu.lua` (KenshiLua MyGUI, F8). It only flips values in `config`.
 - The native plugin has no settings page or copy of a setting.
 
-## Meitou
-
-Ignored. The Meitou port (`meitou/`, `meitou.json`, `TownBuilderMeitou.dll`) is left as it is and is not developed.
-It cannot follow the rule above: Meitou code mods cannot reach Meitou's Lua host, so it carries its own C# rules.
-
 ## Adding a feature
 
 1. Write it in Lua.
