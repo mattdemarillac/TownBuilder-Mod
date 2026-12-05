@@ -1,0 +1,573 @@
+-- Copyright (C) 2026 Matthew de Marillac. GPL-3.0-or-later, see LICENSE.
+
+-- Event framework: starts game-native events (a campaign with its announcement and conversation) on real towns where
+-- you have buildings. Each event is one file in events/ (see events/bailiff.lua). This module owns what is common:
+-- making the records, the schedule, the gates, the roll, the start, the cooldown and the census of who is in town.
+-- Vanilla rolls never pick real towns, so only these events ever start there, and vanilla towns are never raided.
+
+local config = require("townbuilder.config")
+local log = require("townbuilder.log")
+log.module("events")
+local util = require("townbuilder.util")
+local records = require("townbuilder.records")
+
+local dbg = log.dbg
+local events = { defs = {}, state = {} }
+
+local ROLL_HOUR = 12 -- a due visit is decided at midday...
+local ROLL_WINDOW = 3 -- ...any time in the three game hours after it, so a town learned late (buildings load as you move) still gets its roll
+local TICK_SECONDS = 2
+
+for _, name in ipairs({ "bailiff" }) do
+    package.loaded["townbuilder.events." .. name] = nil -- always the current file: require would hand back a stale copy after a hot reload
+    local ok, def = pcall(require, "townbuilder.events." .. name)
+    if ok then
+        events.defs[#events.defs + 1] = def
+    else
+        dbg("events: FAILED to load event '" .. name .. "': " .. tostring(def))
+    end
+end
+
+-- the game clock in days (fractional: the part after the point is the time of day)
+local function today()
+    local ok, days = pcall(function()
+        return getGameWorld():getTimeStamp_inGameHours():getTotalDays()
+    end)
+    if ok then
+        return days
+    end
+    return nil
+end
+
+-- ---------------------------------------------------------------- towns where the player has buildings
+-- kept on a shared table so a hot reload does not forget them (they are only learned when buildings load)
+-- (script globals are private per script; the shared Events table is not)
+local shared = type(Events) == "table" and Events or {}
+shared.TownBuilder_playerTowns = shared.TownBuilder_playerTowns or {}
+local playerTowns = shared.TownBuilder_playerTowns -- name -> true
+events.playerTowns = playerTowns
+log.on("Building::_NV_onBuildingLoaded", function(self)
+    local ok, name, townObj = pcall(function()
+        if self:getFaction():isThePlayer() then
+            local t = self:getTown()
+            return util.nameOfTown(t), t
+        end
+        return nil
+    end)
+    if ok and name ~= nil then
+        if not playerTowns[name] then
+            dbg("events: town with your buildings: " .. tostring(name))
+        end
+        -- keep the TownBase from the building: the entries in the town list are plain RootObjects without getRadius
+        playerTowns[name] = townObj or true
+    end
+end)
+
+local loggedTown = {}
+local function candidateTowns()
+    local found = {}
+    local okAll, errAll = pcall(function()
+        local towns = getSharedKing().townList:getAllTowns()
+        for index = 1, #towns do
+            local town = towns[index]
+            local name = util.nameOfTown(town)
+            if name ~= nil and playerTowns[name] then
+                -- each check is separate: one that errors counts as "no", it must not hide the town
+                local stored = playerTowns[name]
+                if type(stored) ~= "boolean" and util.nameOfTown(stored) == name then
+                    town = stored
+                end
+                local okOut, outpost = pcall(function() return town:isOutpost() end)
+                local okFac, faction = pcall(function() return town:getFaction() end)
+                if not loggedTown[name] then
+                    loggedTown[name] = true
+                    dbg("events: candidate '" .. name .. "': isOutpost ok=" .. tostring(okOut) .. " " .. tostring(outpost)
+                        .. ", faction ok=" .. tostring(okFac)
+                        .. " " .. tostring(okFac and faction and faction:getName()))
+                end
+                found[#found + 1] = { town = town, name = name }
+            end
+        end
+    end)
+    if not okAll then
+        dbg("events: town scan failed: " .. tostring(errAll))
+    end
+    return found
+end
+
+-- ---------------------------------------------------------------- player side
+local function playerFaction()
+    local ok, faction = pcall(function()
+        return getGameWorld().player:getAllPlayerCharacters()[1]:getFaction()
+    end)
+    if ok then
+        return faction
+    end
+    return nil
+end
+
+local function playerPositions()
+    local list = {}
+    pcall(function()
+        local characters = getGameWorld().player:getAllPlayerCharacters()
+        for index = 1, #characters do
+            list[#list + 1] = util.posOf(characters[index])
+        end
+    end)
+    return list
+end
+
+local function nearPlayer(town, range)
+    local here = util.posOf(town)
+    for _, pos in ipairs(playerPositions()) do
+        if pos ~= nil and here ~= nil and util.distBetween(pos, here) <= range then
+            return true
+        end
+    end
+    return false
+end
+
+-- ---------------------------------------------------------------- census: who is in town and not an enemy of you
+-- Counts loaded people within the town's radius: not yours, not animals, not fogmen, not enemies of the player.
+-- Returns { count, topRace (GameData or nil), races = { name = n }, ok }. ok is false if the character list cannot be read.
+function events.census(town, me)
+    local result = { count = 0, races = {}, ok = false }
+    local okAll, err = pcall(function()
+        local center = util.posOf(town)
+        local okR, townRadius = pcall(function() return town:getRadius() end)
+        if not okR or type(townRadius) ~= "number" then
+            townRadius = 2500
+            dbg("events: census: town has no readable radius, using " .. townRadius)
+        end
+        local radius = townRadius + 300
+        local raceData, best = {}, 0
+        local list = getGameWorld():getCharacterUpdateList()
+        dbg("events: census list is a " .. type(list) .. " " .. tostring(list))
+        local seen, skipped, firstError = 0, {}, nil
+        local function skip(why) skipped[why] = (skipped[why] or 0) + 1 end
+        for character in pairs(list) do
+            seen = seen + 1
+            local okOne, errOne = pcall(function()
+                if character:isPlayerCharacter() then
+                    return skip("yours")
+                end
+                if character:isAnimal() ~= nil then
+                    return skip("animal")
+                end
+                local pos = util.posOf(character)
+                if pos == nil or util.distBetween(pos, center) > radius then
+                    return skip("far or no position")
+                end
+                local faction = character:getFaction()
+                if me ~= nil and faction ~= nil and (faction.relations:isEnemy(me) or me.relations:isEnemy(faction)) then
+                    return skip("enemy")
+                end
+                local race = character:getRace()
+                local name = tostring(race.data.name)
+                if name:lower():find("fog", 1, true) then
+                    return skip("fogman")
+                end
+                result.count = result.count + 1
+                result.races[name] = (result.races[name] or 0) + 1
+                raceData[name] = race.data
+                if result.races[name] > best then
+                    best = result.races[name]
+                    result.topRace = race.data
+                    result.topRaceName = name
+                end
+            end)
+            if not okOne then
+                skip("error")
+                if firstError == nil then
+                    firstError = tostring(errOne)
+                    dbg("events: census: first character error: " .. firstError)
+                end
+            end
+        end
+        local parts = {}
+        for why, count in pairs(skipped) do parts[#parts + 1] = why .. "=" .. count end
+        local races = {}
+        for name, count in pairs(result.races) do races[#races + 1] = name .. "=" .. count end
+        dbg("events: census at '" .. tostring(util.nameOfTown(town)) .. "' radius " .. tostring(radius) .. ": iterated " .. seen
+            .. ", counted " .. result.count .. ", skipped [" .. table.concat(parts, " ") .. "], races ["
+            .. table.concat(races, " ") .. "], top " .. tostring(result.topRaceName))
+        result.ok = true
+    end)
+    if not okAll then
+        result.error = tostring(err)
+    end
+    return result
+end
+
+-- ---------------------------------------------------------------- making the records
+-- Creates the event's records and the dialogue objects once, and checks them. Returns true, or false + the reason.
+local function ensure(def)
+    local st = events.state[def.id]
+    if st and st.ready and records.dialogueReady(st.roots, st.dialogueDatas) then
+        return true
+    end
+    st = { dialogueDatas = {}, roots = {} }
+    events.state[def.id] = st
+    local byId = {}
+    for _, spec in ipairs(def.specs) do
+        local gd, why = records.make(spec)
+        if gd == nil then
+            st.failed = why
+            return false, why
+        end
+        byId[spec.sid] = gd
+    end
+    local roots, all = {}, {}
+    for _, sid in ipairs(def.dialogueRoots) do roots[#roots + 1] = byId[sid] end
+    for _, sid in ipairs(def.dialogueRoots) do all[#all + 1] = byId[sid] end
+    for _, sid in ipairs(def.dialogueLines) do all[#all + 1] = byId[sid] end
+    local made, why = records.makeDialogue(all, true) -- rebuilt on every load of this module: the records may have been repaired
+    if not made then
+        st.failed = why
+        return false, why
+    end
+    local ready, why2 = records.dialogueReady(roots, all)
+    if not ready then
+        st.failed = why2
+        return false, why2
+    end
+    st.dialogueDatas = all
+    st.roots = roots
+    st.ready = true
+    dbg("events: '" .. def.id .. "' records ready (" .. #def.specs .. " records, " .. #all .. " dialogue objects)")
+    return true
+end
+
+-- ---------------------------------------------------------------- starting
+local waiting = {} -- visits that are over but whose campaign has not yet ended: their next visit is scheduled when it has
+local active = {} -- running visits: campaign uniqueID -> { def, faction, said } (see outcomes below)
+local function homeFor(manager, town)
+    local here = util.posOf(town)
+    local home
+    for index = 1, #manager.myTowns do
+        local other = manager.myTowns[index]
+        local okPos, pos = pcall(util.posOf, other)
+        if okPos and pos ~= nil and other ~= town and util.distBetween(pos, here) < 30000
+            and (home == nil or util.distBetween(pos, here) > util.distBetween(util.posOf(home), here)) then
+            home = other
+        end
+    end
+    return home or town
+end
+
+local dataCache = {}
+local function campaignData(def, faction, manager)
+    local key = def.id .. "|" .. tostring(faction:getName())
+    if dataCache[key] == nil then
+        local gd = records.find(def.campaign, itemType.FACTION_CAMPAIGN)
+        if gd == nil then
+            return nil, "campaign record missing"
+        end
+        local okData, made = pcall(function() return manager:_createCampaignData(gd) end)
+        dbg("events: _createCampaignData for " .. key .. " -> ok=" .. tostring(okData) .. " " .. tostring(made))
+        if not okData or made == nil then
+            return nil, "_createCampaignData failed: " .. tostring(made)
+        end
+        -- the manager keeps the first CampaignData it built for a record: bring it up to date with the record
+        pcall(function()
+            made:reset()
+            made:_addDataFrom(gd)
+        end)
+        dataCache[key] = made
+    end
+    return dataCache[key]
+end
+
+-- the race override: while an event is spawning its people, they are of the town's most common race
+local spawning = nil
+local raceCalls = 0
+log.on("Faction::chooseARace", function(self, character, squadTemplate, defaultVal)
+    raceCalls = raceCalls + 1
+    local templateId = squadTemplate and squadTemplate.stringID
+    local applied = spawning ~= nil and spawning.race ~= nil and (spawning.template == nil or templateId == spawning.template)
+    if spawning ~= nil or raceCalls <= 3 then
+        dbg("events: chooseARace #" .. raceCalls .. " faction=" .. tostring(self:getName()) .. " character="
+            .. tostring(character and character.name) .. " template=" .. tostring(squadTemplate and squadTemplate.name)
+            .. " default=" .. tostring(defaultVal and defaultVal.name) .. " during an event spawn=" .. tostring(spawning ~= nil)
+            .. " -> " .. (applied and tostring(spawning.race.name) or "default"))
+    end
+    if applied then
+        return spawning.race
+    end
+    return defaultVal
+end)
+
+-- Start one event on one town now. Returns true + campaign id, or false + the reason.
+function events.start(def, entry, census)
+    local faction = entry.town:getFaction()
+    local manager = faction.warMgr
+    local data, why = campaignData(def, faction, manager)
+    if data == nil then
+        return false, why or "could not make the campaign data"
+    end
+    local home = homeFor(manager, entry.town)
+    spawning = { race = def.race and def.race(census) or nil, template = def.squad }
+    dbg("events: starting '" .. def.id .. "' at '" .. entry.name .. "': faction " .. tostring(faction:getName()) .. ", home "
+        .. tostring(util.nameOfTown(home)) .. ", campaign data " .. tostring(data) .. ", race "
+        .. tostring(spawning.race and spawning.race.name) .. ", active campaigns before " .. tostring(#manager.activeCampaigns))
+    local ok, campaign = pcall(function()
+        return manager:triggerCampaign(entry.town, data, home)
+    end)
+    spawning = nil
+    dbg("events: triggerCampaign -> ok=" .. tostring(ok) .. " " .. tostring(campaign) .. "; active campaigns after "
+        .. tostring(pcall(function() return #manager.activeCampaigns end) and #manager.activeCampaigns))
+    if not ok or campaign == nil then
+        return false, "the game would not start the campaign: " .. tostring(campaign)
+    end
+    active[campaign.uniqueID] = { def = def, faction = faction, campaign = campaign, said = {}, town = entry.name, townObj = entry.town }
+    return true, campaign.uniqueID
+end
+
+-- ---------------------------------------------------------------- outcomes
+-- Which of an event's tracked dialogue lines were said during a visit, and what to do when the campaign retreats.
+log.on("Dialogue::_doActions", function(self, dialogLine)
+    if next(active) == nil then
+        return nil
+    end
+    local okSid, sid = pcall(function() return dialogLine:getStringID() end)
+    if not okSid then
+        return nil
+    end
+    for _, entry in pairs(active) do
+        local outcome = entry.def.tracks and entry.def.tracks[sid]
+        if outcome then
+            entry.said[outcome] = true
+            dbg("events: '" .. entry.def.id .. "' outcome seen: " .. outcome)
+        end
+    end
+    return nil
+end)
+
+-- The engine sets a campaign's phase directly (CampaignInstance::changePhase is never called for it), so the end of a
+-- visit is found by polling: phase 2 (retreating) or a campaign that has gone from the war manager.
+local function finishVisit(id, entry, why)
+    active[id] = nil
+    local def = entry.def
+    local seen = {}
+    for outcome in pairs(entry.said) do seen[#seen + 1] = outcome end
+    table.sort(seen)
+    dbg("events: '" .. def.id .. "' visit over (" .. why .. "), outcomes: " .. (#seen > 0 and table.concat(seen, ",") or "none"))
+    if def.noticeReturn and entry.town then
+        -- the game drops a scheduled request while the same campaign is still active, so it is scheduled once that has ended
+        waiting[#waiting + 1] = entry
+        log.notify(def.noticeReturn(entry.town, def.everyDays))
+    end
+    if not def.onFinish then
+        return
+    end
+    local me = playerFaction()
+    local ctx = {
+        factionName = (function() local ok, n = pcall(function() return entry.faction:getName() end) return ok and n or "?" end)(),
+        affectRelations = function(amount)
+            local ok, err = pcall(function() entry.faction.relations:affectRelations(me, amount, 1.0) end)
+            dbg("events: relations " .. tostring(amount) .. " with " .. tostring(me and me:getName()) .. ": ok=" .. tostring(ok)
+                .. (ok and "" or (" " .. tostring(err))))
+        end,
+        playerMoney = function()
+            local ok, money = pcall(function() return getGameWorld().player:getAllPlayerCharacters()[1]:getMoney() end)
+            return ok and money or nil -- money is pooled in Kenshi: any character reads the total
+        end,
+        notify = function(text) log.notify(text) end,
+    }
+    dbg("events: running onFinish for '" .. def.id .. "'")
+    local ok, err = pcall(def.onFinish, entry.said, ctx)
+    dbg("events: onFinish done ok=" .. tostring(ok))
+    if not ok then
+        dbg("events: '" .. def.id .. "' onFinish failed: " .. tostring(err))
+    end
+end
+
+local function checkVisits()
+    for id, entry in pairs(active) do
+        local ok, phase = pcall(function() return entry.campaign.currentPhase end)
+        if not ok then
+            finishVisit(id, entry, "campaign gone")
+        elseif phase >= 2 then
+            finishVisit(id, entry, "phase " .. tostring(phase))
+        end
+    end
+    for index = #waiting, 1, -1 do
+        local entry = waiting[index]
+        local stillActive = false
+        pcall(function()
+            local manager = entry.faction.warMgr
+            for position = 1, #manager.activeCampaigns do
+                if manager.activeCampaigns[position].uniqueID == entry.campaign.uniqueID then
+                    stillActive = true
+                end
+            end
+        end)
+        if not stillActive then
+            table.remove(waiting, index)
+            events.schedule(entry.def, entry.faction, entry.townObj, entry.def.everyDays)
+        end
+    end
+end
+
+-- ---------------------------------------------------------------- the schedule
+local lastTick = 0
+local handled = {}   -- "event|town" -> the midday (count) it has been dealt with: a visit, a failure or the daily notice
+local townsSeen = {} -- event id -> how many towns the last pass knew about, to log only changes
+
+-- The schedule lives in the game's own events: a scheduled campaign request on the faction's war manager (it is part of
+-- the save). The request for this event and town, or nil.
+function events.requestFor(def, manager, townName)
+    local found
+    pcall(function()
+        for index = 1, #manager.campaignRequests do
+            local request = manager.campaignRequests[index]
+            local sameEvent = request.data:getDisplayName() == def.campaignName
+            local okTarget, targetName = pcall(function() return request.target:getName() end)
+            if sameEvent and (not okTarget or targetName == townName) then
+                found = request
+            end
+        end
+    end)
+    return found
+end
+
+-- Game days until a scheduled request starts.
+local function daysUntil(request)
+    local day = today()
+    local ok, left = pcall(function() return request.timeToStart:getTotalDays() - day end)
+    return ok and left or 0
+end
+
+-- Put the next visit into the game's events, `days` from now.
+function events.schedule(def, faction, townObj, days)
+    local ok, err = pcall(function()
+        local manager = faction.warMgr
+        local gd = records.find(def.campaign, itemType.FACTION_CAMPAIGN)
+        manager:triggerCampaign(townObj, gd, days * 24, days * 24, homeFor(manager, townObj), false, faction)
+    end)
+    dbg("events: scheduled the next '" .. def.id .. "' in " .. days .. " days: ok=" .. tostring(ok) .. (ok and "" or (" " .. tostring(err))))
+    return ok
+end
+
+-- closing: the window is over, so a visit day on which nobody was near the town is a failed visit
+local function pass(def, force, closing)
+    local day = today()
+    if day == nil then
+        return
+    end
+    local noons = math.floor(day - ROLL_HOUR / 24 + 1e-6)
+    local me = playerFaction()
+    local towns = candidateTowns()
+    if force or townsSeen[def.id] ~= #towns then
+        townsSeen[def.id] = #towns
+        dbg("events: pass for '" .. def.id .. "' on day " .. string.format("%.2f", day) .. ": " .. #towns
+            .. " towns with your buildings, player faction " .. tostring(me and me:getName()))
+    end
+    for _, entry in ipairs(towns) do
+        local okTown, reason = pcall(function()
+            local faction = entry.town:getFaction()
+            if faction == nil or faction:isThePlayer() then
+                return "town is yours"
+            end
+            local key = def.id .. "|" .. entry.name
+            local manager = faction.warMgr
+            -- A visit that cannot happen today is told to the player. He tries again at the next midday.
+            local function fail(why, reason)
+                handled[key] = noons
+                log.notify(def.noticeFailed(entry.name, why))
+                return reason
+            end
+            if not force then
+                if handled[key] == noons then
+                    return nil
+                end
+                local request = manager ~= nil and events.requestFor(def, manager, entry.name) or nil
+                if request ~= nil then -- a visit is scheduled in the game's events: say when
+                    handled[key] = noons
+                    log.notify(def.noticeDue(entry.name, daysUntil(request)))
+                    return nil
+                end
+                -- nothing scheduled: he comes, if one of your characters is near
+                if not nearPlayer(entry.town, def.range) then
+                    if closing then
+                        return fail("nobody of yours was near", "visit failed: none of your characters were near")
+                    end
+                    return nil -- someone may still arrive before the window closes
+                end
+            end
+            if manager == nil or #manager.activeCampaigns > 0 then
+                if closing and not force then
+                    return fail("the " .. faction:getName() .. " were busy with another campaign", "faction busy")
+                end
+                return "faction busy" -- it may be free again before the window closes
+            end
+            if not force then
+                handled[key] = noons
+            end
+            local census = events.census(entry.town, me)
+            if not census.ok then
+                return "census failed: " .. tostring(census.error)
+            end
+            local allowed, why = def.gate(census)
+            if not allowed then
+                if not force then
+                    log.notify(def.noticeFailed(entry.name, "there was nobody there to collect from"))
+                end
+                return why
+            end
+            local ready, whyNot = ensure(def)
+            if not ready then
+                return "event not ready: " .. tostring(whyNot)
+            end
+            local started, info = events.start(def, entry, census)
+            if not started then
+                return info
+            end
+            log.notify(def.noticeComing(entry.name, faction:getName()))
+            dbg("events: '" .. def.id .. "' started at '" .. entry.name .. "' (" .. tostring(faction:getName())
+                .. ", race " .. tostring(census.topRaceName) .. ", campaign " .. tostring(info) .. ")")
+            return nil
+        end)
+        if not okTown then
+            dbg("events: '" .. def.id .. "' error at '" .. entry.name .. "': " .. tostring(reason))
+        elseif reason ~= nil then
+            -- the same reason for the same town is only logged once a day (a pass repeats every tick in the window)
+            local said = def.id .. "|" .. entry.name .. "|" .. tostring(reason)
+            if force or handled[said] ~= noons then
+                handled[said] = noons
+                dbg("events: '" .. def.id .. "' at '" .. entry.name .. "': not started: " .. tostring(reason))
+            end
+        end
+    end
+end
+
+events.pass = pass -- pass(def, true) starts a visit now, whatever the day (developer probe)
+
+log.on("MainBarGUI::_NV_update", function()
+    local now = util.now()
+    if now - lastTick < TICK_SECONDS then
+        return nil
+    end
+    lastTick = now
+    checkVisits()
+    local day = today()
+    if day == nil then
+        return nil
+    end
+    -- the window opens at ROLL_HOUR; when it has closed, visit days nobody was near for are failed
+    local hour = (day % 1) * 24
+    local closing = hour >= ROLL_HOUR + ROLL_WINDOW and hour < ROLL_HOUR + ROLL_WINDOW + 1
+    if hour < ROLL_HOUR or (hour >= ROLL_HOUR + ROLL_WINDOW and not closing) then
+        return nil
+    end
+    for _, def in ipairs(events.defs) do
+        if config[def.setting] then
+            pass(def, false, closing)
+        end
+    end
+    return nil
+end)
+
+shared.TownBuilder_events = events -- the live copy, for the developer probe (require returns a stale one after a hot reload)
+
+return events

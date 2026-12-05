@@ -25,6 +25,37 @@ Buildings you own in a town can be dismantled again.
    camp that cannot hold buildings), the outpost is kept as normal and a message says so.
 3. **Dismantling.** Buildings you own in a town can be dismantled again (the game normally only allows it in outposts).
 
+## Events (bailiff)
+
+`scripts/townbuilder/events.lua` starts game-native events (a campaign with its announcement and conversation) on real
+towns where you have buildings. Each event is one readable Lua file in `scripts/townbuilder/events/`; the game data
+(campaign, dialogue, conditions) is built from Lua tables at runtime by `records.lua`, so there is no `.mod` to maintain. Dialogue needs the native plugin: it exposes the game's own `DialogDataManager::_createData` to Lua (`TownBuilder_createDialogue`), because no Lua binding can build a dialogue object.
+Vanilla rolls never pick real towns, so vanilla towns are not raided.
+
+The **bailiff** (F8: "Bailiff visits (tribute)", off by default): the faction that owns the town sends a collector,
+on a fixed schedule: every fifth game day at midday (taken from the game clock, so it follows your save). If none of
+your characters are near the town that day, the visit fails and the next one is five days later. On-screen messages
+say when the next visit is due. Rules:
+
+- only towns within about 10000 units of one of your characters (otherwise that visit fails)
+- needs a loaded person in town who is not an enemy of yours (fogmen and animals are ignored)
+- the collector is of the town's most common race
+- fixed tribute by what you carry: 150 / 500 / 1500 / 3000 cats (nothing is asked under 300); refusing costs 25 relations
+
+Adding an event means adding a file like `events/bailiff.lua` and listing it in `events.lua`.
+
+**Unconfirmed in game:** the dialogue objects made through the native plugin, the character census
+(`getCharacterUpdateList`, `getRace`, `isAnimal`), starting a campaign on a real town, and the race override. The event
+checks its own records on first use and logs the result (`events:` lines); if the dialogue cannot be built it does not start.
+
+## Developer debugger
+
+With Developer mode on (F8), any Lua dropped into `TownBuilder_probe.lua` in the Kenshi folder runs inside the live game and
+its output lands in `TownBuilder_probe_out.log`. `scripts/townbuilder/debugger.lua` is exposed there as `d`, and works on any
+game object: `d.inspect(obj)` (every field and method, read live), `d.find(obj, "text")`, `d.watch(name, fn)` (logs when a value
+changes), `d.snap`/`d.since` (what changed on an object), and `d.tap("Event::name")` (log every call of any KenshiLua callback
+with its arguments; override callbacks are handled safely using the callback docs). It is not tied to any feature.
+
 ## Native plugin
 
 `native/native.c` is a small KenshiLib plugin written in plain C. It is built with **mingw-w64**, not the Visual
@@ -146,6 +177,9 @@ NOT found`). Please send that file with `TownBuilder_trace.log`.
 | `notices.lua` | the placement tip and "you are in <town>" messages |
 | `fix.lua` | the outpost fix: move the building to the real town, delete the temporary outpost |
 | `ownership.lua` | quiet ownership / import logging |
+| `events.lua`, `events/` | event framework and the events (the bailiff) |
+| `records.lua` | builds game-data records from Lua tables |
+| `debugger.lua` | general-purpose in-game debugger (Developer mode) |
 | `meitou/` | source of the MeitouClient port (`TownBuilderMod.cs`, `TownForPatch.cs`) |
 | `native/` | source of the native plugin (`native.c`, `native.def`, `build.sh`) |
 | `TownBuilderNative.dll` | the built native plugin (loaded through `RE_Kenshi.json`) |

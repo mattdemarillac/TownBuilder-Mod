@@ -125,6 +125,25 @@ static int luaSetAllow(lua_State *L) {
     return 0;
 }
 
+// Dialogue objects. The game builds one DialogLineData per dialogue record when data loads; a record that Lua creates
+// later has none, and no Lua binding can make one. KenshiLib exports the game's own functions by name; Lua builds the
+// records and calls these to get the objects (then links them with DialogLineData:setupChildren).
+typedef void *(*DialogGetFn)(void *gameData);
+static DialogGetFn dialogCreate = NULL; // DialogDataManager::_createData
+static DialogGetFn dialogGet = NULL;    // DialogDataManager::getData
+
+static int pushDialogue(lua_State *L, DialogGetFn fn) {
+    void *gameData = luaApi.testObject ? luaApi.testObject(L, 1, "KenshiLua.GameData") : NULL;
+    void *line = (gameData && fn) ? fn(gameData) : NULL;
+    if (!line) { luaApi.pushNil(L); return 1; }
+    luaApi.pushObject(L, line, "KenshiLua.DialogLineData");
+    return 1;
+}
+// TownBuilder_createDialogue(gameData) -> DialogLineData or nil
+static int luaCreateDialogue(lua_State *L) { return pushDialogue(L, dialogCreate); }
+// TownBuilder_getDialogue(gameData) -> DialogLineData or nil (nil if it has none)
+static int luaGetDialogue(lua_State *L) { return pushDialogue(L, dialogGet); }
+
 static int ensureLuaBridge(void) {
     if (luaApiReady) return 1;
     HMODULE module = GetModuleHandleA("KenshiLua.dll");
@@ -148,6 +167,10 @@ static int ensureLuaBridge(void) {
         if (!luaApiTried) { log_line("bridge: registerFunction failed status=%lld", status, 0, 0); luaApiTried = 1; }
         return 0;
     }
+    status = luaApi.registerFunction("TownBuilder_createDialogue", luaCreateDialogue, error, sizeof(error));
+    log_line("bridge: TownBuilder_createDialogue registered status=%lld (create=%llx)", status, (long long)dialogCreate, 0);
+    status = luaApi.registerFunction("TownBuilder_getDialogue", luaGetDialogue, error, sizeof(error));
+    log_line("bridge: TownBuilder_getDialogue registered status=%lld (get=%llx)", status, (long long)dialogGet, 0);
     luaApiReady = 1;
     log_line("bridge: connected to KenshiLua (structSize=%lld)", (long long)luaApi.structSize, 0, 0);
     return 1;
@@ -599,6 +622,16 @@ static DWORD WINAPI reportThread(LPVOID unused) {
     return 0;
 }
 
+// The bridge used to connect on the first placement event; the dialogue functions are needed earlier. KenshiLua only
+// accepts registerFunction on its own thread, so connect from the main bar's per-frame update (the same thread Lua runs on).
+typedef void (*MainBarUpdateFn)(void *self);
+static MainBarUpdateFn mainBarOriginal = NULL;
+static int mainBarFrames = 0;
+static void mainBarHook(void *self) {
+    if (!luaApiReady && (mainBarFrames++ % 60) == 0) ensureLuaBridge();
+    mainBarOriginal(self);
+}
+
 void startPluginImpl() {
     CreateThread(NULL, 0, reportThread, NULL, 0, NULL);
     {
@@ -610,6 +643,9 @@ void startPluginImpl() {
     AddHookFn addHook = (AddHookFn)GetProcAddress(lib, "?AddHook@KenshiLib@@YA?AW4HookStatus@1@PEAX0PEAPEAX@Z");
     GetRealAddressFn realAddress = (GetRealAddressFn)GetProcAddress(lib, "?GetRealAddress@KenshiLib@@YA_JPEAX@Z");
     isThePlayer = (IsThePlayerFn)GetProcAddress(lib, "?isThePlayer@Building@@QEBA_NXZ");
+    dialogCreate = (DialogGetFn)GetProcAddress(lib, "?_createData@DialogDataManager@@SAPEAVDialogLineData@@PEAVGameData@@@Z");
+    dialogGet = (DialogGetFn)GetProcAddress(lib, "?getData@DialogDataManager@@SAPEAVDialogLineData@@PEAVGameData@@@Z");
+    log_line("dialogue: create=%llx get=%llx", (long long)dialogCreate, (long long)dialogGet, 0);
     log_line("isThePlayer=%llx", (long long)isThePlayer, 0, 0);
     void *stub = (void *)GetProcAddress(lib, "?_NV_canDismantle@Building@@QEBA_NXZ");
     log_line("addHook=%llx realAddress=%llx stub=%llx", (long long)addHook, (long long)realAddress, (long long)stub);
@@ -619,4 +655,9 @@ void startPluginImpl() {
     log_line("hook target=%llx status=%lld", (long long)target, status, 0);
     locateMouseOverGui();
     installClickHook(lib, addHook, realAddress);
+    void *mainBarStub = (void *)GetProcAddress(lib, "?_NV_update@MainBarGUI@@QEAAXXZ");
+    if (mainBarStub) {
+        int mbStatus = addHook((void *)realAddress(mainBarStub), (void *)mainBarHook, (void **)&mainBarOriginal);
+        log_line("main bar hook status=%lld", mbStatus, 0, 0);
+    }
 }

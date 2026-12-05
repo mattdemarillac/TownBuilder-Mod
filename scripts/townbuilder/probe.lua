@@ -37,10 +37,12 @@ local function runProbe(mainBar)
     append("=== probe run " .. os.date("%Y-%m-%d %H:%M:%S") .. " (" .. #source .. " bytes)")
     -- the loaded modules, so a probe can read settings and call mod functions (require is not available here)
     local modules = { config = config, log = log, util = util }
-    pcall(function() modules.shadow = require("townbuilder.shadow") end)
-    pcall(function() modules.bailiff = require("townbuilder.bailiff") end)
+    modules.d = (type(Events) == "table" and Events.TownBuilder_debugger) or nil
+    pcall(function() modules.events = require("townbuilder.events") end)
+    pcall(function() modules.records = require("townbuilder.records") end)
     local env = setmetatable({
         tb = modules,
+        d = modules.d, -- the debugger (debugger.lua)
         mainBar = mainBar, -- the MainBarGUI the per-frame hook was called with (reach the map screen etc. through it)
         print = function(...)
             local parts = {}

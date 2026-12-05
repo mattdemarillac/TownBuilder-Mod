@@ -18,6 +18,9 @@ local settings = {
     -- a plain click may place a building where the game says "too close to a town" (needs TownBuilderNative.dll)
     CLICK_PLACEMENT = true,
 
+    -- bailiff visits: the faction that owns a town you build in sends a tribute collector (F8 switch)
+    BAILIFF = false,
+
     -- move the building to the real town
     FIX_OUTPOST = true,
     -- hand the outpost's building visuals (interior etc.) to the real town before deleting it
@@ -33,6 +36,7 @@ settings.MENU_OPTIONS = {
     { key = "CLICK_PLACEMENT", label = "Place on click inside towns" },
     { key = "SHOW_TOWN_NOTICE", label = "Town notices" },
     { key = "FIX_OUTPOST", label = "Move building to real town" },
+    { key = "BAILIFF", label = "Bailiff visits (tribute)" },
     { key = "DEV_MODE", label = "Developer mode (hot reload + probe file)" },
 }
 
