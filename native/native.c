@@ -5,6 +5,8 @@
 #include <windows.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
+#include <winhttp.h>
 
 typedef int (*AddHookFn)(void *target, void *hook, void **original);
 typedef long long (*GetRealAddressFn)(void *stub);
@@ -199,7 +201,9 @@ static void *vtableSlot(void *self, int offset) {
 
 // All the checks except the town one pass: nothing physically in the way.
 static int otherChecksPass(void *self) {
-    return flagAt(self, PB_CHARACTERS_OK) && flagAt(self, PB_FLOOR_OK) && flagAt(self, PB_INDOORS_OK)
+    // The indoors flag is deliberately not required: it is 0 on ordinary open ground inside a town, where the game's
+    // own final check (verification) still accepts the placement. That check decides when the click lands.
+    return flagAt(self, PB_CHARACTERS_OK) && flagAt(self, PB_FLOOR_OK)
         && flagAt(self, PB_SLOPE_OK) && flagAt(self, PB_NODES_OK) && flagAt(self, PB_VALID_GROUND)
         && !flagAt(self, PB_BLOCKED_BUILDINGS);
 }
@@ -295,11 +299,15 @@ static void placementUpdateHook(void *self, void *hit, unsigned char *rightUp, u
     if (clicked && hoverCanForce) {
         VerifyFn verify = (VerifyFn)vtableSlot(self, VT_PLACEMENT_VERIFICATION);
         unsigned char verified = verify(self);
+        // The game's own check can also fail on the collision flag alone (small buildings such as campfires inside a
+        // town). Every other check already passed (otherChecksPass), so place anyway and log that it happened.
+        int pastCollision = !verified && !flagAt(self, PB_COLLISION_OK) && flagAt(self, PB_INDOORS_OK);
         if (clickLogs < 20) {
-            log_line("click blocked by town: verification=%lld", (long long)verified, 0, 0);
+            log_line("click blocked by town: verification=%lld pastCollision=%lld indoorsOk=%lld", (long long)verified,
+                (long long)pastCollision, (long long)flagAt(self, PB_INDOORS_OK));
             clickLogs++;
         }
-        if (verified) {
+        if (verified || pastCollision) {
             PlaceFinalFn placeFinal = (PlaceFinalFn)vtableSlot(self, VT_PLACE_FINAL);
             fireEvent("TownBuilder_ForcedPlacement", self, 0, 0, 0, 0);
             hoverCanForce = 0;
@@ -402,8 +410,201 @@ static void installClickHook(HMODULE lib, AddHookFn addHook, GetRealAddressFn re
     hookMessage(lib, addHook, realAddress, name, (void *)messageDHook, (void **)&messageDOriginal);
 }
 
+// ---- F8 diagnostic report -----------------------------------------------------------------------------------
+// The button builds a report (mod list, environment, settings, log tails), writes it to
+// TownBuilder_report.txt, and posts it to the developer's Google Form. Nothing is ever
+// sent without that confirmation. Home directory / user names are replaced before anything is written or sent.
+// Create the form with one "Paragraph" question, open its pre-filled link to read the entry id, and fill these in.
+#define REPORT_FORM_ID "1FAIpQLSd19JtT7Pa5Z0WM9qCXaU0h0mztVDn7pkpvbbvuRs38YEsdnw"        // the long id in .../forms/d/e/<ID>/viewform
+#define REPORT_ENTRY   "entry.922763205"            // the paragraph question's entry id
+#define REPORT_MAX     40000
+
+static size_t reportAppend(char *out, size_t cap, size_t len, const char *text) {
+    size_t n = strlen(text);
+    if (len + n >= cap) n = cap - len - 1;
+    memcpy(out + len, text, n);
+    out[len + n] = 0;
+    return len + n;
+}
+
+static size_t reportFile(char *out, size_t cap, size_t len, const char *title, const char *path, size_t maxBytes) {
+    char head[160];
+    sprintf(head, "\n==== %s ====\n", title);
+    len = reportAppend(out, cap, len, head);
+    FILE *f = fopen(path, "rb");
+    if (!f) return reportAppend(out, cap, len, "(not found)\n");
+    fseek(f, 0, SEEK_END);
+    long size = ftell(f);
+    long start = size > (long)maxBytes ? size - (long)maxBytes : 0;
+    fseek(f, start, SEEK_SET);
+    size_t room = cap - len - 1;
+    size_t want = (size_t)(size - start);
+    if (want > room) want = room;
+    size_t got = fread(out + len, 1, want, f);
+    fclose(f);
+    out[len + got] = 0;
+    return len + got;
+}
+
+static void reportReplace(char *buf, size_t cap, const char *needle, const char *rep) {
+    size_t nl = strlen(needle), rl = strlen(rep);
+    if (nl < 3) return;
+    char *tmp = (char *)malloc(cap);
+    if (!tmp) return;
+    size_t o = 0;
+    for (const char *p = buf; *p && o + rl + 1 < cap;) {
+        if (strncmp(p, needle, nl) == 0) { memcpy(tmp + o, rep, rl); o += rl; p += nl; }
+        else tmp[o++] = *p++;
+    }
+    tmp[o] = 0;
+    memcpy(buf, tmp, o + 1);
+    free(tmp);
+}
+
+static void reportRedact(char *buf, size_t cap) {
+    char cwd[MAX_PATH] = "";
+    GetCurrentDirectoryA(MAX_PATH, cwd);
+    static const char *const roots[] = { "\\home\\", "/home/", "\\Users\\", "/Users/" };
+    for (int i = 0; i < 4; i++) {
+        const char *at = strstr(cwd, roots[i]);
+        if (at) {
+            char name[64];
+            const char *p = at + strlen(roots[i]);
+            size_t n = strcspn(p, "\\/");
+            if (n > 0 && n < sizeof name) { memcpy(name, p, n); name[n] = 0; reportReplace(buf, cap, name, "user"); }
+        }
+    }
+    const char *u = getenv("USERNAME");
+    if (u) reportReplace(buf, cap, u, "user");
+    u = getenv("USER");
+    if (u) reportReplace(buf, cap, u, "user");
+}
+
+// The player's Steam name, read from the Steam client the game already runs in (steam_api64.dll). The F8 window
+// shows it before the player confirms a send, and the report carries it so a report can be answered.
+typedef void *(*SteamClientFn)(void);
+typedef int (*SteamHandleFn)(void);
+typedef void *(*GetFriendsFn)(void *client, int user, int pipe, const char *version);
+typedef const char *(*GetPersonaNameFn)(void *friends);
+
+static int steamName(char *out, size_t size) {
+    snprintf(out, size, "unknown");
+    HMODULE api = GetModuleHandleA("steam_api64.dll");
+    if (!api) return 0;
+    SteamClientFn client = (SteamClientFn)GetProcAddress(api, "SteamClient");
+    SteamHandleFn user = (SteamHandleFn)GetProcAddress(api, "SteamAPI_GetHSteamUser");
+    SteamHandleFn pipe = (SteamHandleFn)GetProcAddress(api, "SteamAPI_GetHSteamPipe");
+    GetFriendsFn getFriends = (GetFriendsFn)GetProcAddress(api, "SteamAPI_ISteamClient_GetISteamFriends");
+    GetPersonaNameFn personaName = (GetPersonaNameFn)GetProcAddress(api, "SteamAPI_ISteamFriends_GetPersonaName");
+    if (!client || !user || !pipe || !getFriends || !personaName) return 0;
+    void *c = client();
+    if (!c) return 0;
+    static const char *const versions[] = { "SteamFriends017", "SteamFriends016", "SteamFriends015", "SteamFriends014", "SteamFriends013" };
+    for (int i = 0; i < 5; i++) {
+        void *friends = getFriends(c, user(), pipe(), versions[i]);
+        if (!friends) continue;
+        const char *name = personaName(friends);
+        if (name && name[0]) { snprintf(out, size, "%s", name); return 1; }
+    }
+    return 0;
+}
+
+static char *buildReport(void) {
+    size_t cap = REPORT_MAX + 4096, len = 0;
+    char *r = (char *)malloc(cap);
+    if (!r) return NULL;
+    r[0] = 0;
+    char line[256];
+    HMODULE ntdll = GetModuleHandleA("ntdll.dll");
+    int wine = ntdll && GetProcAddress(ntdll, "wine_get_version");
+    sprintf(line, "TownBuilder report\nplugin build: %s %s\nwine/proton: %s\n", __DATE__, __TIME__, wine ? "yes" : "no");
+    len = reportAppend(r, cap, len, line);
+    len = reportFile(r, cap, len, "currentVersion.txt", "currentVersion.txt", 300);
+    len = reportFile(r, cap, len, "TownBuilder_settings.txt", "TownBuilder_settings.txt", 2000);
+    len = reportFile(r, cap, len, "mods.cfg (load order)", "data/mods.cfg", 6000);
+    len = reportFile(r, cap, len, "TownBuilder_native.log", "TownBuilder_native.log", 9000);
+    len = reportFile(r, cap, len, "TownBuilder_trace.log", "TownBuilder_trace.log", 8000);
+    len = reportFile(r, cap, len, "RE_Kenshi_log.txt", "RE_Kenshi_log.txt", 8000);
+    reportRedact(r, cap);
+    char name[128];
+    steamName(name, sizeof name);
+    char *out = (char *)malloc(cap + 160);
+    if (!out) return r;
+    sprintf(out, "Steam name: %s\n%s", name, r);
+    free(r);
+    return out;
+}
+
+static int reportPost(const char *report) {
+    size_t n = strlen(report);
+    char *body = (char *)malloc(n * 3 + 32);
+    if (!body) return 0;
+    size_t o = (size_t)sprintf(body, "%s=", REPORT_ENTRY);
+    for (size_t i = 0; i < n; i++) {
+        unsigned char c = (unsigned char)report[i];
+        if ((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '-' || c == '_' || c == '.' || c == '~')
+            body[o++] = (char)c;
+        else o += (size_t)sprintf(body + o, "%%%02X", c);
+    }
+    wchar_t path[160];
+    swprintf(path, 160, L"/forms/d/e/%hs/formResponse", REPORT_FORM_ID);
+    int ok = 0;
+    HINTERNET s = WinHttpOpen(L"TownBuilder", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, NULL, NULL, 0);
+    HINTERNET c = s ? WinHttpConnect(s, L"docs.google.com", INTERNET_DEFAULT_HTTPS_PORT, 0) : NULL;
+    HINTERNET q = c ? WinHttpOpenRequest(c, L"POST", path, NULL, NULL, NULL, WINHTTP_FLAG_SECURE) : NULL;
+    if (q && WinHttpSendRequest(q, L"Content-Type: application/x-www-form-urlencoded", (DWORD)-1L, body, (DWORD)o, (DWORD)o, 0)
+        && WinHttpReceiveResponse(q, NULL)) {
+        DWORD code = 0, size = sizeof code;
+        WinHttpQueryHeaders(q, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, NULL, &code, &size, NULL);
+        log_line("report post status=%lld", code, 0, 0);
+        ok = code >= 200 && code < 300;
+    }
+    if (q) WinHttpCloseHandle(q);
+    if (c) WinHttpCloseHandle(c);
+    if (s) WinHttpCloseHandle(s);
+    free(body);
+    return ok;
+}
+
+static DWORD WINAPI reportThread(LPVOID unused) {
+    (void)unused;
+    for (;;) {
+        Sleep(250);
+        // The settings window's "Send diagnostic report" button (Lua) creates this file; consume it and run the report.
+        if (GetFileAttributesA("TownBuilder_send.request") == INVALID_FILE_ATTRIBUTES) continue;
+        DeleteFileA("TownBuilder_send.request");
+        char *report = buildReport();
+        if (!report) continue;
+        FILE *f = fopen("TownBuilder_report.txt", "wb");
+        if (f) { fputs(report, f); fclose(f); }
+        UINT flags = MB_TOPMOST | MB_SETFOREGROUND;
+        char name[128];
+        steamName(name, sizeof name);
+        char text[640];
+        snprintf(text, sizeof text,
+            "Send a TownBuilder diagnostic report to the developer?\n\n"
+            "Steam name: %s\n\n"
+            "It contains that name, your mod list, TownBuilder settings and recent logs.\n"
+            "Your user name and home folder are removed. A copy is saved to TownBuilder_report.txt.", name);
+        if (REPORT_FORM_ID[0] == 0) {
+            MessageBoxA(NULL, "Report saved to TownBuilder_report.txt in the Kenshi folder.\nOnline sending is not configured.",
+                "TownBuilder", MB_OK | flags);
+        } else if (MessageBoxA(NULL, text, "TownBuilder", MB_YESNO | MB_ICONQUESTION | flags) == IDYES) {
+            MessageBoxA(NULL, reportPost(report) ? "Report sent. Thank you!"
+                : "Could not send. Report saved to TownBuilder_report.txt - please attach it manually.",
+                "TownBuilder", MB_OK | flags);
+        }
+        free(report);
+    }
+    return 0;
+}
+
 void startPluginImpl() {
-    log_line("native plugin loaded", 0, 0, 0);
+    CreateThread(NULL, 0, reportThread, NULL, 0, NULL);
+    {
+        FILE *lf = fopen("TownBuilder_native.log", "a");
+        if (lf) { fprintf(lf, "native plugin loaded, build %s %s\n", __DATE__, __TIME__); fclose(lf); }
+    }
     HMODULE lib = GetModuleHandleA("KenshiLib.dll");
     if (!lib) { log_line("KenshiLib.dll not found", 0, 0, 0); return; }
     AddHookFn addHook = (AddHookFn)GetProcAddress(lib, "?AddHook@KenshiLib@@YA?AW4HookStatus@1@PEAX0PEAPEAX@Z");

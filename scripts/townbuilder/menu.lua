@@ -1,6 +1,6 @@
 -- Copyright (C) 2026 Matthew de Marillac. GPL-3.0-or-later, see LICENSE.
 
--- In-game settings window (KenshiLua MyGUI). F8 toggles it; each button flips one option in config and saves it
+-- In-game settings window (KenshiLua MyGUI). F8 toggles it; each option button flips one option in config and saves it
 -- to TownBuilder_settings.txt. The Meitou build has its own menu (Settings > Mods), see meitou/.
 
 local config = require("townbuilder.config")
@@ -8,6 +8,7 @@ local log = require("townbuilder.log")
 local util = require("townbuilder.util")
 
 local window, buttons = nil, {}
+local requestedAt = nil   -- when the report button was clicked, until the native plugin has picked the request up
 
 local function caption(option)
     return string.upper(option.label) .. ": " .. (config[option.key] and "ON" or "OFF")
@@ -16,7 +17,7 @@ end
 -- Sizes are fractions of the screen (like KenshiLua's own windows), so the text stays readable at any resolution
 -- or UI scale. Buttons use the same skin as the KenshiLua hub.
 local function build()
-    local rows = #config.MENU_OPTIONS
+    local rows = #config.MENU_OPTIONS + 1   -- options plus the report button
     window = MyGUI.createWindowReal("Kenshi_WindowCX", 0.36, 0.25, 0.28, 0.06 + 0.075 * rows, "TownBuilder_Menu", "Window")
     window:setCaption("TOWN BUILDER")
     window:on("eventWindowButtonPressed", function(sender, name)
@@ -37,6 +38,20 @@ local function build()
         end)
         buttons[index] = button
     end
+    -- Report button: the native plugin watches for this request file, asks for confirmation, then sends the report.
+    local report = window:createWidgetReal("Button", "Kenshi_Button2", 0.04, 0.02 + step * (rows - 1), 0.92,
+        step * 0.82, 0, "TownBuilder_Report")
+    report:setCaption("SEND DIAGNOSTIC REPORT")
+    report:on("eventMouseButtonClick", function()
+        -- The native plugin watches for this file and shows the confirmation popup.
+        local ok = pcall(function()
+            local file = assert(io.open("TownBuilder_send.request", "w"))
+            file:write("1")
+            file:close()
+        end)
+        requestedAt = ok and util.now() or nil
+        log.dbg("menu: report requested ok=" .. tostring(ok))
+    end)
 end
 
 local function toggle()
@@ -67,6 +82,21 @@ log.on("InputHandler::keyDownEvent", function(self, keycode)
 end)
 log.on("MainBarGUI::pressedKey", function(self, keycode)
     onKey("pressedKey", keycode)
+end)
+
+-- The native plugin deletes the request file within a fraction of a second. If it is still there, the plugin is not
+-- loaded: say so on screen, since otherwise the click would silently do nothing.
+log.on("MainBarGUI::_NV_update", function(self)
+    if requestedAt == nil or (util.now() - requestedAt) < 3 then
+        return
+    end
+    requestedAt = nil
+    local file = io.open("TownBuilder_send.request", "r")
+    if file then
+        file:close()
+        os.remove("TownBuilder_send.request")
+        log.notify("Town Builder: the report plugin is not running. Please attach TownBuilder_native.log and RE_Kenshi_log.txt from the Kenshi folder.")
+    end
 end)
 
 log.dbg("menu ready (F8)")
