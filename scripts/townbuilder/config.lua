@@ -17,6 +17,7 @@ local settings = {
 
     -- a plain click may place a building where the game says "too close to a town" (needs TownBuilderNative.dll)
     CLICK_PLACEMENT = true,
+    FORCE_PLACEMENT = false, -- place on click even where the game's own check refuses (only after every other check passed)
 
     -- move the building to the real town
     FIX_OUTPOST = true,
@@ -31,6 +32,7 @@ settings.MENU_KEY = 66 -- OIS key code of the menu hotkey (66 = F8)
 settings.SETTINGS_FILE = "TownBuilder_settings.txt"
 settings.MENU_OPTIONS = {
     { key = "CLICK_PLACEMENT", label = "Place on click inside towns" },
+    { key = "FORCE_PLACEMENT", label = "Force placement past the game's check" },
     { key = "SHOW_TOWN_NOTICE", label = "Town notices" },
     { key = "FIX_OUTPOST", label = "Move building to real town" },
     { key = "DEV_MODE", label = "Developer mode (hot reload + probe file)" },
