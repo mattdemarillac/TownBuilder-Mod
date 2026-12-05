@@ -5,6 +5,7 @@
 
 local config = require("townbuilder.config")
 local log = require("townbuilder.log")
+log.module("notices")
 local util = require("townbuilder.util")
 local state = require("townbuilder.state")
 

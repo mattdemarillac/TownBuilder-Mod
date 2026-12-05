@@ -24,7 +24,7 @@ local log = require("townbuilder.log")
 log.logEnvironment()
 
 -- Load each module; if one fails, say so loudly and carry on with the rest.
-for _, name in ipairs({ "placement", "fix", "notices", "ownership", "menu" }) do
+for _, name in ipairs({ "placement", "fix", "notices", "ownership", "menu", "probe" }) do
     if name ~= "ownership" or config.LOG_OWNERSHIP then
         local ok, err = pcall(require, "townbuilder." .. name)
         if not ok then

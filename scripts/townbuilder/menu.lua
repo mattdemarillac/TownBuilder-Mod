@@ -5,6 +5,7 @@
 
 local config = require("townbuilder.config")
 local log = require("townbuilder.log")
+log.module("menu")
 local util = require("townbuilder.util")
 
 local window, buttons = nil, {}

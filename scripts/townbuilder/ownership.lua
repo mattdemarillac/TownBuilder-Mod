@@ -4,6 +4,7 @@
 -- and faction *changes* of buildings. Diagnostic only; it changes nothing.
 
 local log = require("townbuilder.log")
+log.module("ownership")
 local util = require("townbuilder.util")
 
 local on, dbg = log.on, log.dbg

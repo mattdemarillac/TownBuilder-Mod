@@ -59,10 +59,34 @@ local function tracebackHandler(err)
     return tostring(err) .. traceback
 end
 
+-- Hot reload runs a changed module again in the same game session. Every hook a module registers is remembered in
+-- a registry stored on the shared Events table (script globals are private to each script, Events is not), and a
+-- module calls log.module("name") first: that removes the hooks its previous run registered, so a reload replaces
+-- a module's hooks instead of stacking a second copy.
+local sharedEvents = type(Events) == "table" and Events or {}
+local registry = sharedEvents.TownBuilder_registry
+if type(registry) ~= "table" then
+    registry = { byModule = {} }
+    sharedEvents.TownBuilder_registry = registry
+end
+local currentModule = "?"
+
+function log.module(name)
+    currentModule = name
+    local ids = registry.byModule[name]
+    if ids ~= nil then
+        for _, handlerId in ipairs(ids) do
+            pcall(Events.off, handlerId)
+        end
+    end
+    registry.byModule[name] = {}
+end
+
 function log.on(event, handler)
     hookSeq = hookSeq + 1
     local id = event .. "#" .. hookSeq
-    Events.on(event, function(...)
+    local moduleName = currentModule
+    local handlerId = Events.on(event, function(...)
         if (hookErrors[id] or 0) >= 5 then
             return nil
         end
@@ -85,6 +109,12 @@ function log.on(event, handler)
         end
         return nil
     end)
+    local list = registry.byModule[moduleName]
+    if list == nil then
+        list = {}
+        registry.byModule[moduleName] = list
+    end
+    list[#list + 1] = handlerId
 end
 
 -- Version info for bug reports: written to both the KenshiLua log and the trace file.

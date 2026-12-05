@@ -3,6 +3,9 @@
 -- TownBuilder settings. Flip a flag here.
 
 local settings = {
+    -- developer mode: hot reload plus the probe file (F8 switch)
+    DEV_MODE = false,
+
     -- quiet ownership logging: import events + faction *changes* only
     LOG_OWNERSHIP = true,
     -- on-screen tip, "you are in <town>" and confirmation messages
@@ -30,6 +33,7 @@ settings.MENU_OPTIONS = {
     { key = "CLICK_PLACEMENT", label = "Place on click inside towns" },
     { key = "SHOW_TOWN_NOTICE", label = "Town notices" },
     { key = "FIX_OUTPOST", label = "Move building to real town" },
+    { key = "DEV_MODE", label = "Developer mode (hot reload + probe file)" },
 }
 
 -- Load saved choices (lines of KEY=true|false); unknown keys are ignored.
