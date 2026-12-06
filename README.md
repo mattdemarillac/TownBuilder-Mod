@@ -44,10 +44,6 @@ say when the next visit is due. Rules:
 
 Adding an event means adding a file like `events/bailiff.lua` and listing it in `events.lua`.
 
-**Unconfirmed in game:** the dialogue objects made through the native plugin, the character census
-(`getCharacterUpdateList`, `getRace`, `isAnimal`), starting a campaign on a real town, and the race override. The event
-checks its own records on first use and logs the result (`events:` lines); if the dialogue cannot be built it does not start.
-
 ## Developer debugger
 
 With Developer mode on (F8), any Lua dropped into `TownBuilder_probe.lua` in the Kenshi folder runs inside the live game and
