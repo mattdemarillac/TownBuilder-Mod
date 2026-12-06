@@ -166,7 +166,7 @@ specs[#specs + 1] = {
 return {
     id = "bailiff",
     setting = "BAILIFF",
-    label = "Bailiff visits (tribute)",
+    label = "Town Tax Visits",
     campaign = campaignSid,
     squad = squadSid,      -- the race override applies only to this template
     -- on-screen messages (the game's normal message area)
@@ -174,8 +174,10 @@ return {
     noticeDue = function(town, days) return town .. ": bailiff due in " .. duration(days) .. "." end,
     noticeFailed = function(town, why) return town .. ": bailiff visit failed, " .. why .. ". He tries again at midday." end,
     noticeReturn = function(town, days) return town .. ": bailiff gone, back in " .. duration(days) .. "." end,
+    noticeSkipped = function(town) return town .. ": no bailiff coming today." end,
     noticeComing = function(town, faction) return town .. ": a " .. faction .. " bailiff is on his way." end,
-    everyDays = 10,        -- after a visit, the next is scheduled in the game's events this many days out
+    everyDays = 5,         -- after a visit, the next is scheduled in the game's events this many days out
+    staySeconds = 120,     -- he waits this long (real seconds) at the town for someone to talk to him, paid or broke
     chance = 0.15,         -- a day with someone of yours near the town (none scheduled) brings him with this chance
     campaignName = "Bailiff Visit", -- how the scheduled request is recognised in the game's events
     range = 10000,         -- a player character must be this close to the town

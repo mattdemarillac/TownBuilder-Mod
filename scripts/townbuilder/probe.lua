@@ -38,7 +38,7 @@ local function runProbe(mainBar)
     -- the loaded modules, so a probe can read settings and call mod functions (require is not available here)
     local modules = { config = config, log = log, util = util }
     modules.d = (type(Events) == "table" and Events.TownBuilder_debugger) or nil
-    pcall(function() modules.events = require("townbuilder.events") end)
+    pcall(function() modules.events = (type(Events) == "table" and Events.TownBuilder_events) or require("townbuilder.events") end) -- the live copy: require may hand back a stale one after a hot reload
     pcall(function() modules.records = require("townbuilder.records") end)
     local env = setmetatable({
         tb = modules,

@@ -382,11 +382,43 @@ local function finishVisit(id, entry, why)
     end
 end
 
+-- A visit with no enemies at the town is sent home by the game the moment it arrives (the campaign's phase goes to 2 and
+-- its "time with no enemies" starts). The bailiff is there to talk, so until the visit has ended its way (paid, refused,
+-- nothing to take) or def.staySeconds are up, the phase is put back to 1 and the no-enemies clock restarted.
+local function holdVisit(entry)
+    local def = entry.def
+    if not def.staySeconds or entry.said.paid or entry.said.refused or entry.said.nothing then
+        return false
+    end
+    local now = util.now()
+    entry.holdStart = entry.holdStart or now
+    if now - entry.holdStart > def.staySeconds then
+        return false
+    end
+    local ok, err = pcall(function()
+        entry.campaign.timeWithNoEnemies = getGameWorld():getTimeStamp_inGameHours()
+        entry.campaign.currentPhase = 1
+    end)
+    if not ok and not entry.holdLogged then
+        entry.holdLogged = true
+        dbg("events: could not hold '" .. def.id .. "': " .. tostring(err))
+        entry.holdStart = now - def.staySeconds - 1 -- cannot hold: let him go
+        return false
+    end
+    if not entry.holdLogged then
+        entry.holdLogged = true
+        dbg("events: holding '" .. def.id .. "' at the town for up to " .. def.staySeconds .. " seconds")
+    end
+    return true
+end
+
 local function checkVisits()
     for id, entry in pairs(active) do
         local ok, phase = pcall(function() return entry.campaign.currentPhase end)
         if not ok then
             finishVisit(id, entry, "campaign gone")
+        elseif phase >= 2 and holdVisit(entry) then
+            -- held: he waits for someone to talk to him a while longer
         elseif phase >= 2 then
             finishVisit(id, entry, "phase " .. tostring(phase))
         end
@@ -500,6 +532,9 @@ local function pass(def, force, closing)
                 handled[key] = noons
                 if math.random() >= def.chance then
                     dbg("events: '" .. def.id .. "' at '" .. entry.name .. "': rolled no visit today")
+                    if def.noticeSkipped ~= nil then
+                        log.notify(def.noticeSkipped(entry.name))
+                    end
                     return nil
                 end
             end

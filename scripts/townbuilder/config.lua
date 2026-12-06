@@ -35,10 +35,10 @@ settings.MENU_KEY = 66 -- OIS key code of the menu hotkey (66 = F8)
 settings.SETTINGS_FILE = "TownBuilder_settings.txt"
 settings.MENU_OPTIONS = {
     { key = "CLICK_PLACEMENT", label = "Place on click inside towns" },
-    { key = "FORCE_PLACEMENT", label = "Force placement past the game's check" },
-    { key = "SHOW_TOWN_NOTICE", label = "Town notices" },
+    { key = "FORCE_PLACEMENT", label = "Force compatibility" },
+    { key = "SHOW_TOWN_NOTICE", label = "Show Messages/ Notices" },
     { key = "FIX_OUTPOST", label = "Move building to real town" },
-    { key = "BAILIFF", label = "Bailiff visits (tribute)" },
+    { key = "BAILIFF", label = "Town Tax Visits" },
     { key = "DEV_MODE", label = "Developer mode (hot reload + probe file)" },
 }
 
