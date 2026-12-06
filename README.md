@@ -33,8 +33,8 @@ towns where you have buildings. Each event is one readable Lua file in `scripts/
 Vanilla rolls never pick real towns, so vanilla towns are not raided.
 
 The **bailiff** (F8: "Bailiff visits (tribute)", off by default): the faction that owns the town sends a collector,
-on a fixed schedule: every fifth game day at midday (taken from the game clock, so it follows your save). If none of
-your characters are near the town that day, the visit fails and the next one is five days later. On-screen messages
+on a 15% chance each game day (rolled at midday, taken from the game clock, so it follows your save, and only on days
+one of your characters is near the town). After a visit the next one is scheduled ten days later. On-screen messages
 say when the next visit is due. Rules:
 
 - only towns within about 10000 units of one of your characters (otherwise that visit fails)

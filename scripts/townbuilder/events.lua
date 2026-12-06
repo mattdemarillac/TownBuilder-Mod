@@ -495,6 +495,14 @@ local function pass(def, force, closing)
                     return nil -- someone may still arrive before the window closes
                 end
             end
+            -- a day with a character near the town is one roll: he comes on a def.chance share of them
+            if not force and def.chance ~= nil then
+                handled[key] = noons
+                if math.random() >= def.chance then
+                    dbg("events: '" .. def.id .. "' at '" .. entry.name .. "': rolled no visit today")
+                    return nil
+                end
+            end
             if manager == nil or #manager.activeCampaigns > 0 then
                 if closing and not force then
                     return fail("the " .. faction:getName() .. " were busy with another campaign", "faction busy")

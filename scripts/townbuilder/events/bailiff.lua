@@ -175,7 +175,8 @@ return {
     noticeFailed = function(town, why) return town .. ": bailiff visit failed, " .. why .. ". He tries again at midday." end,
     noticeReturn = function(town, days) return town .. ": bailiff gone, back in " .. duration(days) .. "." end,
     noticeComing = function(town, faction) return town .. ": a " .. faction .. " bailiff is on his way." end,
-    everyDays = 5,         -- after a visit, the next is scheduled in the game's events this many days out
+    everyDays = 10,        -- after a visit, the next is scheduled in the game's events this many days out
+    chance = 0.15,         -- a day with someone of yours near the town (none scheduled) brings him with this chance
     campaignName = "Bailiff Visit", -- how the scheduled request is recognised in the game's events
     range = 10000,         -- a player character must be this close to the town
     specs = specs,         -- creation order: actions, lines, dialogues, campaign
