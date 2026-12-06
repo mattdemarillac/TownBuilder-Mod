@@ -9,7 +9,7 @@ where the game would say "too close to another town". When you confirm, the mod 
 nearest town, deletes the outpost the game just created, and flags the town so workers take the jobs automatically.
 Buildings you own in a town can be dismantled again.
 
-**Config:** `scripts/townbuilder/config.lua` — `CLICK_PLACEMENT`, `FIX_OUTPOST`, `MOVE_VISUALS`, `DESTROY_OUTPOST`,
+**Config:** `scripts/townbuilder/config.lua` — `CLICK_PLACEMENT`, `FORCE_PLACEMENT`, `FIX_OUTPOST`, `MOVE_VISUALS`, `DESTROY_OUTPOST`,
 `SHOW_TOWN_NOTICE`, `LOG_OWNERSHIP`. Log: KenshiLua mod folder `logs/KenshiLua.log` (lines tagged `[TownBuilder]`).
 
 **Native plugin:** `TownBuilderNative.dll` (source in `native/`) covers what Lua cannot reach. See below.
@@ -116,6 +116,11 @@ The plugin only reads and decides what must be fast; the rules live in `scripts/
 through KenshiLua events (a C port of the KenshiLua SDK handshake, ABI v1). If the plugin cannot connect to KenshiLua or MyGUI it logs why to
 `TownBuilder_native.log` in the Kenshi folder and does nothing risky. Set `CLICK_PLACEMENT = false` in `config.lua`
 to turn click placement off.
+`FORCE_PLACEMENT` (off by default, also an F8 switch) places the building on a click even when the game's own final check
+refuses it, once every other check (characters, floor, slope, nodes, valid ground, not blocked) has passed. Use it where a
+town refuses a spot the preview shows as valid. Whenever the game's check refuses, the plugin writes the raw placement
+bytes to `TownBuilder_native.log` and Lua writes the town, owner, any world-state replacement, relation and building to
+`TownBuilder_trace.log`, so the diagnostic report can show why.
 
 KenshiLib is GPLv3, so this plugin is GPLv3 too.
 

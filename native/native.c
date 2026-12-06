@@ -115,12 +115,14 @@ static LuaApi luaApi;
 static int luaApiReady = 0;       // handshake done and TownBuilder_setAllow registered
 static int luaApiTried = 0;       // gave up after a failed handshake: do not retry every frame
 static int luaAnswerSet = 0, luaAnswer = 0;
+static int luaForce = 0; // Lua's second answer: place even when the game's own verification refuses (config FORCE_PLACEMENT)
 static volatile int featureOn = 1;   // Lua's last answer to the placement question (default: on)
 static int bridgeLogs = 0;
 
 // Lua calls this from a TownBuilder_PlacementCandidate handler: TownBuilder_setAllow(true/false).
 static int luaSetAllow(lua_State *L) {
     luaAnswer = luaApi.toBoolean(L, 1) != 0;
+    luaForce = luaApi.toBoolean(L, 2) != 0;
     luaAnswerSet = 1;
     return 0;
 }
@@ -330,7 +332,28 @@ static void placementUpdateHook(void *self, void *hit, unsigned char *rightUp, u
                 (long long)pastCollision, (long long)flagAt(self, PB_INDOORS_OK));
             clickLogs++;
         }
-        if (verified || pastCollision) {
+        if (!verified) {
+            // The game said no. Record everything about the preview that could explain it: the raw bytes around the
+            // flags (a flag we do not know about may be the reason) and, through Lua, the town, owner and building.
+            static int refusedLogs = 0;
+            if (refusedLogs < 20) {
+                char bytes[256];
+                int len = 0;
+                for (int i = 0x70; i < 0xA8; i++) {
+                    len += sprintf(bytes + len, "%02x%s", ((unsigned char *)self)[i], (i % 8 == 7) ? " " : "");
+                }
+                log_text("refused by the game's check, raw bytes 0x70..0xA7: ", bytes);
+                fireEvent("TownBuilder_PlacementRefused", self, 0, 0, 0, 0);
+                refusedLogs++;
+            }
+        }
+        int forcedByConfig = luaForce && !verified && !pastCollision;
+        static int forceLogs = 0;
+        if (forcedByConfig && forceLogs < 20) {
+            log_line("forcing the placement past the game's own check (FORCE_PLACEMENT is on)", 0, 0, 0);
+            forceLogs++;
+        }
+        if (verified || pastCollision || forcedByConfig) {
             PlaceFinalFn placeFinal = (PlaceFinalFn)vtableSlot(self, VT_PLACE_FINAL);
             fireEvent("TownBuilder_ForcedPlacement", self, 0, 0, 0, 0);
             hoverCanForce = 0;
