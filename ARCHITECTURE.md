@@ -21,6 +21,8 @@ A DLL must not:
 If you want to change behaviour and have to touch a DLL, the logic is in the wrong place. Move the decision to Lua and
 leave the DLL asking the question.
 
+The core idea is separation of concerns! Do not write separate lua code for Native and MeitouClient ever. 
+
 ## Layers
 
 | Layer | Where | Job |
