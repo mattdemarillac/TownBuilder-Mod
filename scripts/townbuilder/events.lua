@@ -10,6 +10,7 @@ local log = require("townbuilder.log")
 log.module("events")
 local util = require("townbuilder.util")
 local records = require("townbuilder.records")
+local texts = require("townbuilder.texts")
 
 local dbg = log.dbg
 local events = { defs = {}, state = {} }
@@ -523,7 +524,7 @@ local function pass(def, force, closing)
                 -- nothing scheduled: he comes, if one of your characters is near
                 if not nearPlayer(entry.town, def.range) then
                     if closing then
-                        return fail("nobody of yours was near", "visit failed: none of your characters were near")
+                        return fail(texts.t("bailiff.whyNobodyNear"), "visit failed: none of your characters were near")
                     end
                     return nil -- someone may still arrive before the window closes
                 end
@@ -541,7 +542,7 @@ local function pass(def, force, closing)
             end
             if manager == nil or #manager.activeCampaigns > 0 then
                 if closing and not force then
-                    return fail("the " .. faction:getName() .. " were busy with another campaign", "faction busy")
+                    return fail(texts.t("bailiff.whyBusy", faction:getName()), "faction busy")
                 end
                 return "faction busy" -- it may be free again before the window closes
             end
@@ -555,7 +556,7 @@ local function pass(def, force, closing)
             local allowed, why = def.gate(census)
             if not allowed then
                 if not force then
-                    log.notify(def.noticeFailed(entry.name, "there was nobody there to collect from"))
+                    log.notify(def.noticeFailed(entry.name, texts.t("bailiff.whyNobodyThere")))
                 end
                 return why
             end

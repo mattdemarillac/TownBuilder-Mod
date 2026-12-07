@@ -7,6 +7,7 @@ local config = require("townbuilder.config")
 local log = require("townbuilder.log")
 log.module("notices")
 local util = require("townbuilder.util")
+local texts = require("townbuilder.texts")
 local state = require("townbuilder.state")
 
 local notice = { town = nil, at = -100 }
@@ -32,13 +33,13 @@ log.on("MainBarGUI::_NV_update", function(self)
     lastActive = now
     if not hintShown then
         hintShown = true
-        log.notify("Town Builder: click to place a building inside a town")
+        log.notify(texts.t("notice.clickToPlace"))
         -- hold the town notice back for a moment so the tip is readable
         notice.at = util.now()
     end
     local name = state.hoverName
     if name ~= nil and (util.now() - notice.at) > 3 and (name ~= notice.town or (util.now() - notice.at) > 6) then
-        log.notify("Town Builder: you are in " .. name .. " - click to place here")
+        log.notify(texts.t("notice.inTown", name))
         notice.at = util.now()
         notice.town = name
     end

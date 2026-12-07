@@ -50,12 +50,12 @@ local settings = {
 settings.MENU_KEY = 66 -- F8
 settings.SETTINGS_FILE = "TownBuilder_settings.txt"
 settings.MENU_OPTIONS = {
-    { key = "CLICK_PLACEMENT", label = "Place on click inside towns" },
-    { key = "FORCE_PLACEMENT", label = "Force compatibility" },
-    { key = "SHOW_TOWN_NOTICE", label = "Show Messages/ Notices" },
-    { key = "FIX_OUTPOST", label = "Move building to real town" },
-    { key = "BAILIFF", label = "Town Tax Visits" },
-    { key = "DEV_MODE", label = "Developer mode (hot reload + probe file)" },
+    { key = "CLICK_PLACEMENT" },
+    { key = "FORCE_PLACEMENT" },
+    { key = "SHOW_TOWN_NOTICE" },
+    { key = "FIX_OUTPOST" },
+    { key = "BAILIFF" },
+    { key = "DEV_MODE" },
 }
 
 -- Load saved choices (lines of KEY=true|false); unknown keys are ignored.

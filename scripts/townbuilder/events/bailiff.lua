@@ -4,6 +4,8 @@
 -- Everything about the event is in this file: the records (campaign, announcement, conversation), the tribute
 -- tiers, the gate and the race rule. townbuilder/events.lua runs it.
 
+local texts = require("townbuilder.texts")
+
 local TAG = "-TownBuilder.mod"
 local function sid(name) return "NV_bailiff_" .. name .. TAG end
 
@@ -23,8 +25,8 @@ local function duration(days)
     local hours = math.floor(days * 24 + 0.5)
     local d, h = math.floor(hours / 24), hours % 24
     local parts = {}
-    if d > 0 then parts[#parts + 1] = d .. (d == 1 and " day" or " days") end
-    if h > 0 or d == 0 then parts[#parts + 1] = h .. (h == 1 and " hour" or " hours") end
+    if d > 0 then parts[#parts + 1] = texts.t(d == 1 and "time.day" or "time.days", d) end
+    if h > 0 or d == 0 then parts[#parts + 1] = texts.t(h == 1 and "time.hour" or "time.hours", h) end
     return table.concat(parts, " ")
 end
 
@@ -103,25 +105,25 @@ end
 -- the talk: a demand per money bracket (pay or refuse), or nothing to collect
 local demands = {}
 for _, tier in ipairs(TIERS) do
-    local thanks = line("TB bailiff: thanks", 0, "The tribute is received. Until next time.", { effects = { { aRetreat, 0 } } })
-    local pay = line("TB bailiff: pay", 1, "Fine. Take it. (" .. tier.amount .. " cats)", {
+    local thanks = line("TB bailiff: thanks", 0, texts.t("bailiff.thanks"), { effects = { { aRetreat, 0 } } })
+    local pay = line("TB bailiff: pay", 1, texts.t("bailiff.pay", tier.amount), {
         effects = { { aTake, tier.amount } }, children = { thanks }, tag = "paid" })
-    local warning = line("TB bailiff: warning", 0, "Then you have made an enemy today.", {
+    local warning = line("TB bailiff: warning", 0, texts.t("bailiff.warning"), {
         effects = { { aRelations, REFUSE_RELATIONS }, { aRetreat, 0 } }, tag = "refused" })
-    local refuse = line("TB bailiff: refuse", 1, "I will not pay.", { children = { warning } })
+    local refuse = line("TB bailiff: refuse", 1, texts.t("bailiff.refuse"), { children = { warning } })
     demands[#demands + 1] = line("TB bailiff: demand", 0,
-        "You hold property in this town. Tribute is due: " .. tier.amount .. " cats.", {
+        texts.t("bailiff.demand", tier.amount), {
             conditions = { { cMore, tier.from - 1 }, { cLess, tier.below } }, children = { pay, refuse } })
 end
-demands[#demands + 1] = line("TB bailiff: nothing to take", 0, "You have nothing worth collecting. We will be back.", {
+demands[#demands + 1] = line("TB bailiff: nothing to take", 0, texts.t("bailiff.nothing"), {
     conditions = { { cLess, POOR_BELOW } }, effects = { { aRetreat, 0 } }, tag = "nothing" })
 local talk = dialogue("talk", demands)
 
 -- the announcement: shouted on arrival; its first line lets the player interrupt into the talk
-local a3 = line("TB bailiff: announce", 0, "Do not keep us waiting.", { effects = { { aPause, 20 } }, tag = "announced" })
-local a2 = line("TB bailiff: announce", 0, "Send out whoever holds property here.", {
+local a3 = line("TB bailiff: announce", 0, texts.t("bailiff.announce3"), { effects = { { aPause, 20 } }, tag = "announced" })
+local a2 = line("TB bailiff: announce", 0, texts.t("bailiff.announce2"), {
     effects = { { aPause, 20 } }, children = { a3 }, tag = "announced" })
-local a1 = line("TB bailiff: announce", 0, "Open up! The bailiff has come to collect.", {
+local a1 = line("TB bailiff: announce", 0, texts.t("bailiff.announce1"), {
     effects = { { aPause, 20 } }, children = { a2 }, interrupt = talk, tag = "announced" })
 local announce = dialogue("announce", { a1 })
 
@@ -166,16 +168,15 @@ specs[#specs + 1] = {
 return {
     id = "bailiff",
     setting = "BAILIFF",
-    label = "Town Tax Visits",
     campaign = campaignSid,
     squad = squadSid,      -- the race override applies only to this template
     -- on-screen messages (the game's normal message area)
     -- (the town comes first: the game's message area may cut a long line short)
-    noticeDue = function(town, days) return town .. ": bailiff due in " .. duration(days) .. "." end,
-    noticeFailed = function(town, why) return town .. ": bailiff visit failed, " .. why .. ". He tries again at midday." end,
-    noticeReturn = function(town, days) return town .. ": bailiff gone, back in " .. duration(days) .. "." end,
-    noticeSkipped = function(town) return town .. ": no bailiff coming today." end,
-    noticeComing = function(town, faction) return town .. ": a " .. faction .. " bailiff is on his way." end,
+    noticeDue = function(town, days) return texts.t("bailiff.due", town, duration(days)) end,
+    noticeFailed = function(town, why) return texts.t("bailiff.failed", town, why) end,
+    noticeReturn = function(town, days) return texts.t("bailiff.return", town, duration(days)) end,
+    noticeSkipped = function(town) return texts.t("bailiff.skipped", town) end,
+    noticeComing = function(town, faction) return texts.t("bailiff.coming", town, faction) end,
     everyDays = 5,         -- after a visit, the next is scheduled in the game's events this many days out
     staySeconds = 120,     -- he waits this long (real seconds) at the town for someone to talk to him, paid or broke
     chance = 0.15,         -- a day with someone of yours near the town (none scheduled) brings him with this chance
@@ -209,7 +210,7 @@ return {
         if said.announced and not (said.paid or said.refused or said.nothing) then
             ctx.affectRelations(IGNORE_RELATIONS)
             -- the game's own wording for a relations change (Dialogue::_doActions)
-            ctx.notify("Relations with " .. tostring(ctx.factionName) .. " decreased by " .. tostring(-IGNORE_RELATIONS))
+            ctx.notify(texts.t("bailiff.relations", tostring(ctx.factionName), tostring(-IGNORE_RELATIONS)))
         end
     end,
 

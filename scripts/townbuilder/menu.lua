@@ -7,12 +7,13 @@ local config = require("townbuilder.config")
 local log = require("townbuilder.log")
 log.module("menu")
 local util = require("townbuilder.util")
+local texts = require("townbuilder.texts")
 
 local window, buttons = nil, {}
 local requestedAt = nil   -- when the report button was clicked, until the native plugin has picked the request up
 
 local function caption(option)
-    return string.upper(option.label) .. ": " .. (config[option.key] and "ON" or "OFF")
+    return texts.t("menu.option", string.upper(texts.t("option." .. option.key)), texts.t(config[option.key] and "menu.on" or "menu.off"))
 end
 
 -- Sizes are fractions of the screen (like KenshiLua's own windows), so the text stays readable at any resolution
@@ -20,7 +21,7 @@ end
 local function build()
     local rows = #config.MENU_OPTIONS + 1   -- options plus the report button
     window = MyGUI.createWindowReal("Kenshi_WindowCX", 0.36, 0.25, 0.28, 0.06 + 0.075 * rows, "TownBuilder_Menu", "Window")
-    window:setCaption("TOWN BUILDER")
+    window:setCaption(texts.t("menu.title"))
     window:on("eventWindowButtonPressed", function(sender, name)
         if name == "close" then
             window:setVisible(false)
@@ -42,7 +43,7 @@ local function build()
     -- Report button: the native plugin watches for this request file, asks for confirmation, then sends the report.
     local report = window:createWidgetReal("Button", "Kenshi_Button2", 0.04, 0.02 + step * (rows - 1), 0.92,
         step * 0.82, 0, "TownBuilder_Report")
-    report:setCaption("SEND DIAGNOSTIC REPORT")
+    report:setCaption(texts.t("menu.report"))
     report:on("eventMouseButtonClick", function()
         -- The native plugin watches for this file and shows the confirmation popup.
         local ok = pcall(function()
@@ -96,7 +97,7 @@ log.on("MainBarGUI::_NV_update", function(self)
     if file then
         file:close()
         os.remove("TownBuilder_send.request")
-        log.notify("Town Builder: the report plugin is not running. Please attach TownBuilder_native.log and RE_Kenshi_log.txt from the Kenshi folder.")
+        log.notify(texts.t("menu.reportMissing"))
     end
 end)
 

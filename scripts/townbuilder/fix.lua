@@ -10,6 +10,7 @@
 local config = require("townbuilder.config")
 local log = require("townbuilder.log")
 local util = require("townbuilder.util")
+local texts = require("townbuilder.texts")
 local state = require("townbuilder.state")
 
 local on, dbg, trace = log.on, log.dbg, log.trace
@@ -514,7 +515,7 @@ local function fixBatch(buildings)
     local nearest = findRealTown(first, outpost, townList)
     if nearest == nil then
         dbg("fix: no real town in range, leaving outpost")
-        log.notify("Town Builder: no town to join here - kept as a normal outpost")
+        log.notify(texts.t("fix.noTown"))
         return
     end
     if nameOfTown(nearest) == outpostName then
@@ -532,7 +533,7 @@ local function fixBatch(buildings)
     local realTown = nearest:isTown()
     if realTown == nil then
         dbg("fix: result can't be used as a Town, leaving outpost")
-        log.notify("Town Builder: " .. tostring(nameOfTown(nearest)) .. " can't take buildings - kept as a normal outpost")
+        log.notify(texts.t("fix.cantTake", tostring(nameOfTown(nearest))))
         return
     end
 
@@ -585,7 +586,7 @@ local function fixBatch(buildings)
         end)
         local shownName = tostring(okName and townName or "town")
         local count = #buildings == 1 and "building" or (#buildings .. " buildings")
-        log.notify("Town Builder: " .. count .. " added to " .. shownName .. " (no outpost created)")
+        log.notify(texts.t("fix.added", count, shownName))
     end
 end
 

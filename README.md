@@ -149,6 +149,10 @@ Install: subscribe on the Workshop (or copy the folder into Kenshi's `mods/`) an
 The mod logs `town block lifted at ...` and `site ... joins the town, no outpost` to Meitou's `log.txt` when it acts.
 `meitou/tests/Program.cs` is a small check of the `TownBlock` patch; it has to run against the game's own assemblies.
 
+## Translating
+
+Every text the player reads is in `scripts/townbuilder/lang/en.lua`. Translations ship for the languages Kenshi itself ships: `de_DE`, `es_ES`, `fr_FR`, `ja_JP`, `ko_KR`, `pt_BR`, `ru_RU` and `zh_CN`. They are first translations that no native speaker has reviewed, so corrections are welcome (a pull request on the file for your language is enough). To translate, copy it to `lang/<code>.lua` (the game's language code, for example `ru_RU`, `de_DE`, `zh_CN`) and translate the values; keep the keys and the `{1}`, `{2}` placeholders. A language file may be named by the full code or by the language alone (`de.lua` serves `de_DE` and `de_AT`). A text missing from a language shows in English. The language is the `language=` line of the game's `settings.cfg`, on both games (under MeitouClient the C# mod answers that read with the game's language). The names of the mod's records (the campaign, squad and captain) are not translated, since the event recognises its campaign by name. MeitouClient's menu labels are separate: they are set in the C# mod.
+
 ## Settings file and menu key
 
 The F8 window saves its switches to `TownBuilder_settings.txt` in the Kenshi folder (`NAME=true|false` lines). The same file takes an optional `MENU_KEY=<OIS key code>` line to move the menu off F8, for example `MENU_KEY=67` for F9. Codes: F8 66, F9 67, F10 68, F11 87, F12 88, Insert 210, Delete 211, Home 199, End 207; letters Q 16 W 17 E 18 R 19 T 20 Y 21 U 22 I 23 O 24 P 25, A 30 S 31 D 32 F 33 G 34 H 35 J 36 K 37 L 38, Z 44 X 45 C 46 V 47 B 48 N 49 M 50. The full table is in [`osi-keycodes.md`](osi-keycodes.md). Kenshi uses most letters, so an F-key is the safe choice. The file is read at load, so the change applies after a restart or a reload of `scripts/init/townbuilder.lua`.
@@ -179,6 +183,7 @@ NOT found`). Please send that file with `TownBuilder_trace.log`.
 | `util.lua` | helpers for times, positions and readable descriptions |
 | `state.lua` | state shared between modules |
 | `placement.lua` | build-mode hooks and the events from the native plugin |
+| `texts.lua`, `lang/` | every text the player reads (`lang/en.lua`) and the language lookup; see Translating |
 | `notices.lua` | the placement tip and "you are in <town>" messages |
 | `fix.lua` | the outpost fix: move the building to the real town, tell nearby Engineers to look for work again, once per unfinished building (`engineers` log lines), delete the outpost, log which game condition stops a builder (`builder-check` lines) |
 | `ownership.lua` | quiet ownership / import logging |
