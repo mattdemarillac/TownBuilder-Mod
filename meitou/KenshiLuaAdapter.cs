@@ -45,6 +45,9 @@ static class KenshiLuaAdapter
             return script.Call(registerHost, [.. Enumerable.Range(0, args.Count).Select(i => args[i])]);
         });
 
+        // texts.lua reads the language from settings.cfg, as under the original game
+        LanguageAdapter.Install(script);
+
         // the Lua's own output goes to Meitou's console; keep the recent lines for the diagnostic report
         var printHost = script.Globals.Get("print");
         script.Globals["print"] = Fn(args =>

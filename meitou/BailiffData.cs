@@ -31,7 +31,7 @@ internal static class BailiffData
             return;
         }
 
-        var records = Build(System.IO.File.ReadAllText(path), context.Data.Find, () => RacesInUse(context.Data), context.LogError, out string? leaderSid);
+        var records = Build(System.IO.File.ReadAllText(path), Path.Combine(context.Folder, "scripts"), context.Data.Find, () => RacesInUse(context.Data), context.LogError, out string? leaderSid);
         foreach (var record in records)
         {
             context.Apply(record);
@@ -44,13 +44,35 @@ internal static class BailiffData
     }
 
     /// <summary>
+    /// What the bailiff file asks of the shared Lua before the game's Lua host exists: <c>require</c> of the mod's own modules (texts.lua and
+    /// its language files) and the language read (<see cref="LanguageAdapter"/>).
+    /// </summary>
+    static void Shared(Script script, string scriptsFolder)
+    {
+        var loaded = new Dictionary<string, DynValue>();
+        script.Globals["require"] = DynValue.NewCallback((_, args) =>
+        {
+            string name = args[0].CastToString();
+            if (loaded.TryGetValue(name, out var done)) return done;
+
+            string path = Path.Combine(scriptsFolder, name.Replace('.', Path.DirectorySeparatorChar) + ".lua");
+            if (!System.IO.File.Exists(path)) throw new ScriptRuntimeException($"module '{name}' not found");
+
+            var result = script.DoString(System.IO.File.ReadAllText(path), null, name);
+            return loaded[name] = result.IsNil() ? DynValue.True : result;
+        });
+        LanguageAdapter.Install(script);
+    }
+
+    /// <summary>
     /// The records for the bailiff file's text: the captain's copy first (when the file asks for one), then every spec in file order.
     /// </summary>
-    internal static List<FcsRecord> Build(string luaSource, Func<string, GameRecord?> find, Func<IEnumerable<string>> races,
+    internal static List<FcsRecord> Build(string luaSource, string scriptsFolder, Func<string, GameRecord?> find, Func<IEnumerable<string>> races,
         Action<string> logError, out string? leaderSid)
     {
         var records = new List<FcsRecord>();
         var script = new Script(CoreModules.Preset_SoftSandbox);
+        Shared(script, scriptsFolder);
         var def = script.DoString(luaSource).Table;
         var specs = def.Get("specs").Table.Values.Select(v => v.Table).ToList();
 
