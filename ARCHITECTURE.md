@@ -22,6 +22,7 @@ If you want to change behaviour and have to touch a DLL, the logic is in the wro
 leave the DLL asking the question.
 
 The core idea is separation of concerns! Do not write separate lua code for Native and MeitouClient ever. 
+If a native call from lua cant work against C# Make an adapter.
 
 ## Layers
 
