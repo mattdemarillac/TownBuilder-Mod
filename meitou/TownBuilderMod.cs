@@ -1,15 +1,17 @@
 using System.Numerics;
 using HarmonyLib;
+using MoonSharp.Interpreter;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Gameplay.Construction;
 using Meitou.Modding;
+using Meitou.Simulation;
 
 namespace TownBuilderMeitou;
 
 /// <summary>
 /// Lets the player build inside towns that nobody of the player's faction owns, by lifting the town block when the ghost stands within a town's radius.
 /// </summary>
-public sealed class TownBuilderMod : IMod
+public sealed class TownBuilderMod : IMod, IModDataPhase
 {
     static ModContext? context;
 
@@ -18,13 +20,18 @@ public sealed class TownBuilderMod : IMod
     /// </summary>
     internal static readonly TownBuilderSettings Settings = new();
 
+    /// <summary>
+    /// The bailiff's records: Meitou takes new records only in its data phase (see BailiffData).
+    /// </summary>
+    public void EditData(ModDataContext dataContext) => BailiffData.Register(dataContext);
+
     public void Initialize(ModContext modContext)
     {
         context = modContext;
         var group = modContext.AddSettings(Settings);
         group.Changed += _ => PushSettings();
+        modContext.AddSystem("townbuilder_bailiff", _ => new BailiffSystem(), SystemAnchor.End);
         modContext.Harmony.PatchAll(typeof(TownBuilderMod).Assembly);
-        LinuxEdgeScrollPatch.Apply(modContext.Harmony);
         modContext.Log("TownBuilder: building inside towns enabled");
     }
 
@@ -35,6 +42,7 @@ public sealed class TownBuilderMod : IMod
     {
         LuaBridge.Push("CLICK_PLACEMENT", Settings.ClickPlacement);
         LuaBridge.Push("FIX_OUTPOST", Settings.JoinTown);
+        LuaBridge.Push("BAILIFF", Settings.TaxVisits);
     }
 
     /// <summary>
@@ -58,7 +66,11 @@ public sealed class TownBuilderMod : IMod
 
     static long lastLogTicks;
 
-    internal static void Log(string text) => context?.Log(text);
+    internal static void Log(string text)
+    {
+        DiagnosticReport.Remember(text);
+        context?.Log(text);
+    }
 
     /// <summary>
     /// Logs at most once a second: the ghost check asks every frame.
@@ -80,6 +92,12 @@ public sealed class TownBuilderSettings
 
     [Setting("Move building to real town", Hint = "Off: a site placed in a town founds its own outpost, as in the base game.")]
     public bool JoinTown { get; set; } = true;
+
+    [Setting("Town tax visits", Hint = "A faction that owns a town where you have buildings sends a bailiff to collect tribute.")]
+    public bool TaxVisits { get; set; } = false;
+
+    [Setting("Send diagnostic report", Button = "Send", Hint = "Saves a report (settings, mod list, recent log; your user name is removed) and asks you to press again to send it to the developer.")]
+    public Action DiagnosticReport { get; } = () => TownBuilderMeitou.DiagnosticReport.Press();
 }
 
 [HarmonyPatch(typeof(PlacementRules), nameof(PlacementRules.TownBlock))]
@@ -88,9 +106,11 @@ static class TownBlockPatch
     static void Postfix(Vector2 at, IReadOnlyList<PlacementTown> towns, string playerFactionId, ref PlacementFailure __result)
     {
         if (__result != PlacementFailure.TooCloseToTown) return;
-        // Lua decides from the towns around the ghost (townbuilder.townsAt) and config.CLICK_PLACEMENT; no Lua, no lift
+        // the game says "too close to a town": whether a click may place anyway is the Lua's to say (the same event the native plugin fires);
+        // no Lua, no lift
         var around = TownBuilderMod.TownsHolding(at, towns, playerFactionId);
-        if (!LuaBridge.Ask("TownBuilder_PlacementCandidate", around, (double)at.X, (double)at.Y)) return;
+        if (!LuaBridge.AnyForeign(around)) return;
+        if (!LuaBridge.Ask("TownBuilder_PlacementCandidate", "allow", around, DynValue.Nil, false, true, false)) return;
 
         __result = PlacementFailure.None;
         TownBuilderMod.LogThrottled($"town block lifted at {at.X:0},{at.Y:0}");

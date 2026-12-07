@@ -23,6 +23,10 @@ static class LuaInstallPatch
         sandbox.Expose("townbuilder", "host", _ => DynValue.NewString("meitou"));
         // The towns whose radius holds the point being asked about: { name, radius, distance, playerOwned, nest, faction } each.
         sandbox.Expose("townbuilder", "townsAt", _ => LuaBridge.TownsTable(sandbox));
+        // the answers, as the native plugin's TownBuilder_setAllow is: the shared Lua calls them from its handlers
+        sandbox.Expose("", "TownBuilder_setAllow", args => LuaBridge.Answer("allow", args.Count > 0 && args[0].CastToBool()));
+        sandbox.Expose("", "TownBuilder_setJoin", args => LuaBridge.Answer("join", args.Count > 0 && args[0].CastToBool()));
+        KenshiLuaAdapter.Install(sandbox);
         LuaBridge.Attach(sandbox);
         TownBuilderMod.Log("TownBuilder: Lua functions exposed to " + modId);
     }
@@ -31,15 +35,49 @@ static class LuaInstallPatch
 /// <summary>
 /// One town as the Lua sees it.
 /// </summary>
-readonly record struct TownFact(string Name, double Radius, double Distance, bool PlayerOwned, bool Nest, string Faction);
+readonly record struct TownFact(string Name, double Radius, double Distance, bool PlayerOwned, bool Nest, string Faction)
+{
+    /// <summary>A town the player does not own and that is not a nest: a fact; what to do about it is the Lua's to say.</summary>
+    public bool Foreign => !Nest && !PlayerOwned;
+}
 
 /// <summary>
-/// Calls the global functions TownBuilder's Lua defines (scripts/townbuilder/meitou.lua).
+/// Fires the events TownBuilder's shared Lua listens for, as the native plugin does, and collects the answers it gives through the exposed functions.
 /// </summary>
 static class LuaBridge
 {
     static LuaSandbox? sandbox;
     static bool synced;
+    static readonly Dictionary<string, bool> answers = [];
+
+    /// <summary>What a handler gave through TownBuilder_setAllow / TownBuilder_setJoin.</summary>
+    /// <summary>
+    /// Gives the Lua the menu values once (the Lua's own defaults hold until then); the adapter calls it on the first frame the Lua runs.
+    /// </summary>
+    internal static void EnsureSynced()
+    {
+        if (synced || sandbox is null || sandbox.Faulted) return;
+
+        synced = true;
+        TownBuilderMod.PushSettings();
+    }
+
+    /// <summary>Whether any of the towns is one the player neither owns nor is a nest.</summary>
+    internal static bool AnyForeign(IReadOnlyList<TownFact> towns)
+    {
+        foreach (var town in towns)
+        {
+            if (town.Foreign) return true;
+        }
+
+        return false;
+    }
+
+    internal static DynValue Answer(string key, bool value)
+    {
+        answers[key] = value;
+        return DynValue.True;
+    }
 
     /// <summary>
     /// The towns around the point of the question being asked, for <c>townbuilder.townsAt()</c>; empty outside a question.
@@ -70,12 +108,12 @@ static class LuaBridge
     /// <summary>
     /// Asks a question with <paramref name="around"/> as the towns <c>townsAt()</c> returns while it runs.
     /// </summary>
-    internal static bool Ask(string function, IReadOnlyList<TownFact> around, params object[] args)
+    internal static bool Ask(string function, string answer, IReadOnlyList<TownFact> around, params object[] args)
     {
         facts = around;
         try
         {
-            return Ask(function, false, args);
+            return Ask(function, answer, false, args);
         }
         finally
         {
@@ -99,28 +137,27 @@ static class LuaBridge
     {
         if (sandbox is null || sandbox.Faulted) return;
 
-        sandbox.CallGlobal("TownBuilder_SettingChanged", key, value);
+        sandbox.CallGlobal("__kl_dispatch", "TownBuilder_SettingChanged", key, value);
         Report("TownBuilder_SettingChanged");
     }
 
     /// <summary>
-    /// Asks a yes/no question of the Lua; <paramref name="fallback"/> when it is not running or gives no boolean.
+    /// Fires an event and returns the yes/no the Lua's handler gave; <paramref name="fallback"/> when it is not running or gives none.
     /// </summary>
-    internal static bool Ask(string function, bool fallback, params object[] args)
+    internal static bool Ask(string function, string answer, bool fallback, params object[] args)
     {
         if (sandbox is null || sandbox.Faulted) return fallback;
 
         try
         {
-            if (!synced)
-            {
-                synced = true;
-                TownBuilderMod.PushSettings();
-            }
-
-            DynValue answer = sandbox.CallGlobal(function, args);
+            EnsureSynced();
+            answers.Remove(answer);
+            object[] dispatch = new object[args.Length + 1];
+            dispatch[0] = function;
+            Array.Copy(args, 0, dispatch, 1, args.Length);
+            sandbox.CallGlobal("__kl_dispatch", dispatch);
             Report(function);
-            return answer.Type == DataType.Boolean ? answer.Boolean : fallback;
+            return answers.TryGetValue(answer, out bool given) ? given : fallback;
         }
         catch (Exception e)
         {
