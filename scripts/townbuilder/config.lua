@@ -31,7 +31,11 @@ local settings = {
 }
 
 -- Options the in-game menu (F8) can change, and where it saves them. A saved value overrides the default above.
-settings.MENU_KEY = 66 -- OIS key code of the menu hotkey (66 = F8)
+-- OIS key code of the menu hotkey. Optional: a line  MENU_KEY=67  in TownBuilder_settings.txt (Kenshi folder) overrides it.
+-- Full list: osi-keycodes.md in the repo. OIS codes: F8 66, F9 67, F10 68, F11 87, F12 88, Insert 210, Delete 211, Home 199, End 207
+-- (letters: Q 16 W 17 E 18 R 19 T 20 Y 21 U 22 I 23 O 24 P 25, A 30 S 31 D 32 F 33 G 34 H 35 J 36 K 37 L 38,
+-- Z 44 X 45 C 46 V 47 B 48 N 49 M 50). Kenshi binds most letters, so an F-key is the safe choice.
+settings.MENU_KEY = 66 -- F8
 settings.SETTINGS_FILE = "TownBuilder_settings.txt"
 settings.MENU_OPTIONS = {
     { key = "CLICK_PLACEMENT", label = "Place on click inside towns" },
@@ -49,6 +53,10 @@ pcall(function()
         return
     end
     for line in file:lines() do
+        local keyCode = line:match("^%s*MENU_KEY%s*=%s*(%d+)%s*$")
+        if keyCode then
+            settings.MENU_KEY = tonumber(keyCode)
+        end
         local key, value = line:match("^%s*([%w_]+)%s*=%s*(%a+)%s*$")
         for _, option in ipairs(settings.MENU_OPTIONS) do
             if option.key == key and (value == "true" or value == "false") then
@@ -62,6 +70,7 @@ end)
 function settings.save()
     local ok = pcall(function()
         local file = assert(io.open(settings.SETTINGS_FILE, "w"))
+        file:write("MENU_KEY=" .. tostring(settings.MENU_KEY) .. "\n")
         for _, option in ipairs(settings.MENU_OPTIONS) do
             file:write(option.key .. "=" .. tostring(settings[option.key] and true or false) .. "\n")
         end

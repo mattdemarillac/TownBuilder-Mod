@@ -149,6 +149,10 @@ Install: subscribe on the Workshop (or copy the folder into Kenshi's `mods/`) an
 The mod logs `town block lifted at ...` and `site ... joins the town, no outpost` to Meitou's `log.txt` when it acts.
 `meitou/tests/Program.cs` is a small check of the `TownBlock` patch; it has to run against the game's own assemblies.
 
+## Settings file and menu key
+
+The F8 window saves its switches to `TownBuilder_settings.txt` in the Kenshi folder (`NAME=true|false` lines). The same file takes an optional `MENU_KEY=<OIS key code>` line to move the menu off F8, for example `MENU_KEY=67` for F9. Codes: F8 66, F9 67, F10 68, F11 87, F12 88, Insert 210, Delete 211, Home 199, End 207; letters Q 16 W 17 E 18 R 19 T 20 Y 21 U 22 I 23 O 24 P 25, A 30 S 31 D 32 F 33 G 34 H 35 J 36 K 37 L 38, Z 44 X 45 C 46 V 47 B 48 N 49 M 50. The full table is in [`osi-keycodes.md`](osi-keycodes.md). Kenshi uses most letters, so an F-key is the safe choice. The file is read at load, so the change applies after a restart or a reload of `scripts/init/townbuilder.lua`.
+
 ## Troubleshooting
 
 Town Builder writes a breadcrumb file, `TownBuilder_trace.log`, in the Kenshi folder. Unlike the KenshiLua log it is
