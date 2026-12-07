@@ -241,7 +241,6 @@ local function ensure(def)
 end
 
 -- ---------------------------------------------------------------- starting
-local waiting = {} -- visits that are over but whose campaign has not yet ended: their next visit is scheduled when it has
 local active = {} -- running visits: campaign uniqueID -> { def, faction, said } (see outcomes below)
 local function homeFor(manager, town)
     local here = util.posOf(town)
@@ -354,11 +353,6 @@ local function finishVisit(id, entry, why)
     for outcome in pairs(entry.said) do seen[#seen + 1] = outcome end
     table.sort(seen)
     dbg("events: '" .. def.id .. "' visit over (" .. why .. "), outcomes: " .. (#seen > 0 and table.concat(seen, ",") or "none"))
-    if def.noticeReturn and entry.town then
-        -- the game drops a scheduled request while the same campaign is still active, so it is scheduled once that has ended
-        waiting[#waiting + 1] = entry
-        log.notify(def.noticeReturn(entry.town, def.everyDays))
-    end
     if not def.onFinish then
         return
     end
@@ -425,63 +419,12 @@ local function checkVisits()
             finishVisit(id, entry, "phase " .. tostring(phase))
         end
     end
-    for index = #waiting, 1, -1 do
-        local entry = waiting[index]
-        local stillActive = false
-        pcall(function()
-            local manager = entry.faction.warMgr
-            for position = 1, #manager.activeCampaigns do
-                if manager.activeCampaigns[position].uniqueID == entry.campaign.uniqueID then
-                    stillActive = true
-                end
-            end
-        end)
-        if not stillActive then
-            table.remove(waiting, index)
-            events.schedule(entry.def, entry.faction, entry.townObj, entry.def.everyDays)
-        end
-    end
 end
 
 -- ---------------------------------------------------------------- the schedule
 local lastTick = 0
 local handled = {}   -- "event|town" -> the midday (count) it has been dealt with: a visit, a failure or the daily notice
 local townsSeen = {} -- event id -> how many towns the last pass knew about, to log only changes
-
--- The schedule lives in the game's own events: a scheduled campaign request on the faction's war manager (it is part of
--- the save). The request for this event and town, or nil.
-function events.requestFor(def, manager, townName)
-    local found
-    pcall(function()
-        for index = 1, #manager.campaignRequests do
-            local request = manager.campaignRequests[index]
-            local sameEvent = request.data:getDisplayName() == def.campaignName
-            local okTarget, targetName = pcall(function() return request.target:getName() end)
-            if sameEvent and (not okTarget or targetName == townName) then
-                found = request
-            end
-        end
-    end)
-    return found
-end
-
--- Game days until a scheduled request starts.
-local function daysUntil(request)
-    local day = today()
-    local ok, left = pcall(function() return request.timeToStart:getTotalDays() - day end)
-    return ok and left or 0
-end
-
--- Put the next visit into the game's events, `days` from now.
-function events.schedule(def, faction, townObj, days)
-    local ok, err = pcall(function()
-        local manager = faction.warMgr
-        local gd = records.find(def.campaign, itemType.FACTION_CAMPAIGN)
-        manager:triggerCampaign(townObj, gd, days * 24, days * 24, homeFor(manager, townObj), false, faction)
-    end)
-    dbg("events: scheduled the next '" .. def.id .. "' in " .. days .. " days: ok=" .. tostring(ok) .. (ok and "" or (" " .. tostring(err))))
-    return ok
-end
 
 -- closing: the window is over, so a visit day on which nobody was near the town is a failed visit
 local function pass(def, force, closing)
@@ -496,6 +439,10 @@ local function pass(def, force, closing)
         townsSeen[def.id] = #towns
         dbg("events: pass for '" .. def.id .. "' on day " .. string.format("%.2f", day) .. ": " .. #towns
             .. " towns with your buildings, player faction " .. tostring(me and me:getName()))
+    end
+    -- he comes on every def.everyDays-th game day (day 5, 10, 15...): nothing is rolled
+    if not force and def.everyDays ~= nil and noons % def.everyDays ~= 0 then
+        return
     end
     for _, entry in ipairs(towns) do
         local okTown, reason = pcall(function()
@@ -515,29 +462,12 @@ local function pass(def, force, closing)
                 if handled[key] == noons then
                     return nil
                 end
-                local request = manager ~= nil and events.requestFor(def, manager, entry.name) or nil
-                if request ~= nil then -- a visit is scheduled in the game's events: say when
-                    handled[key] = noons
-                    log.notify(def.noticeDue(entry.name, daysUntil(request)))
-                    return nil
-                end
-                -- nothing scheduled: he comes, if one of your characters is near
+                -- he comes, if one of your characters is near
                 if not nearPlayer(entry.town, def.range) then
                     if closing then
                         return fail(texts.t("bailiff.whyNobodyNear"), "visit failed: none of your characters were near")
                     end
                     return nil -- someone may still arrive before the window closes
-                end
-            end
-            -- a day with a character near the town is one roll: he comes on a def.chance share of them
-            if not force and def.chance ~= nil then
-                handled[key] = noons
-                if math.random() >= def.chance then
-                    dbg("events: '" .. def.id .. "' at '" .. entry.name .. "': rolled no visit today")
-                    if def.noticeSkipped ~= nil then
-                        log.notify(def.noticeSkipped(entry.name))
-                    end
-                    return nil
                 end
             end
             if manager == nil or #manager.activeCampaigns > 0 then
@@ -568,7 +498,9 @@ local function pass(def, force, closing)
             if not started then
                 return info
             end
-            log.notify(def.noticeComing(entry.name, faction:getName()))
+            if config.DEV_MODE then -- the game's own arrival message is the player's cue; this one is for testing
+                log.notify(def.noticeComing(entry.name, faction:getName()))
+            end
             dbg("events: '" .. def.id .. "' started at '" .. entry.name .. "' (" .. tostring(faction:getName())
                 .. ", race " .. tostring(census.topRaceName) .. ", campaign " .. tostring(info) .. ")")
             return nil

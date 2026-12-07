@@ -32,10 +32,10 @@ towns where you have buildings. Each event is one readable Lua file in `scripts/
 (campaign, dialogue, conditions) is built from Lua tables at runtime by `records.lua`, so there is no `.mod` to maintain. Dialogue needs the native plugin: it exposes the game's own `DialogDataManager::_createData` to Lua (`TownBuilder_createDialogue`), because no Lua binding can build a dialogue object.
 Vanilla rolls never pick real towns, so vanilla towns are not raided.
 
-The **bailiff** (F8: "Town Tax Visits", off by default): the faction that owns the town sends a collector,
-on a 15% chance each game day (rolled at midday, taken from the game clock, so it follows your save, and only on days
-one of your characters is near the town). After a visit the next one is scheduled five days later. On-screen messages
-say when the next visit is due. Rules:
+The **bailiff** (F8: "Town Tax Visits", off by default): the faction that owns the town sends a collector on every fifth game day
+(day 5, 10, 15...), at midday, taken from the game clock so it follows your save, and only when one of your characters is near the
+town. Nothing is rolled. If he cannot come that day (the faction is busy, or nobody of yours is near) a message says why and the next
+chance is five days later. Rules:
 
 - only towns within about 10000 units of one of your characters (otherwise that visit fails)
 - needs a loaded person in town who is not an enemy of yours (fogmen and animals are ignored)

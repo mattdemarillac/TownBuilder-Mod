@@ -23,17 +23,8 @@ return {
     ["fix.cantTake"] = "Town Builder: {1} can't take buildings - kept as a normal outpost",
     ["fix.added"] = "Town Builder: {1} added to {2} (no outpost created)",
 
-    -- lengths of time
-    ["time.day"] = "{1} day",
-    ["time.days"] = "{1} days",
-    ["time.hour"] = "{1} hour",
-    ["time.hours"] = "{1} hours",
-
     -- the bailiff: messages (the town comes first: the game's message area may cut a long line short)
-    ["bailiff.due"] = "{1}: bailiff due in {2}.",
-    ["bailiff.failed"] = "{1}: bailiff visit failed, {2}. He tries again at midday.",
-    ["bailiff.return"] = "{1}: bailiff gone, back in {2}.",
-    ["bailiff.skipped"] = "{1}: no bailiff coming today.",
+    ["bailiff.failed"] = "{1}: bailiff visit failed, {2}.",
     ["bailiff.coming"] = "{1}: a {2} bailiff is on his way.",
     ["bailiff.whyNobodyNear"] = "nobody of yours was near",
     ["bailiff.whyBusy"] = "the {1} were busy with another campaign",

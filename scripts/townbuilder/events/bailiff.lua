@@ -20,16 +20,6 @@ local POOR_BELOW = TIERS[1].from
 local REFUSE_RELATIONS = -25
 local IGNORE_RELATIONS = -5 -- leaving without paying, refusing or being told there is nothing to take
 
--- game days -> "3 days 21 hours"
-local function duration(days)
-    local hours = math.floor(days * 24 + 0.5)
-    local d, h = math.floor(hours / 24), hours % 24
-    local parts = {}
-    if d > 0 then parts[#parts + 1] = texts.t(d == 1 and "time.day" or "time.days", d) end
-    if h > 0 or d == 0 then parts[#parts + 1] = texts.t(h == 1 and "time.hour" or "time.hours", h) end
-    return table.concat(parts, " ")
-end
-
 -- DialogActionEnum / condition ids (from the game data): 12 pause, 8 take money, 4 relations, 38 retreat; money is 2
 local ACTION = { pause = 12, take = 8, relations = 4, retreat = 38 }
 local CONDITION_PLAYER_MONEY = 2
@@ -172,15 +162,10 @@ return {
     squad = squadSid,      -- the race override applies only to this template
     -- on-screen messages (the game's normal message area)
     -- (the town comes first: the game's message area may cut a long line short)
-    noticeDue = function(town, days) return texts.t("bailiff.due", town, duration(days)) end,
     noticeFailed = function(town, why) return texts.t("bailiff.failed", town, why) end,
-    noticeReturn = function(town, days) return texts.t("bailiff.return", town, duration(days)) end,
-    noticeSkipped = function(town) return texts.t("bailiff.skipped", town) end,
     noticeComing = function(town, faction) return texts.t("bailiff.coming", town, faction) end,
-    everyDays = 5,         -- after a visit, the next is scheduled in the game's events this many days out
+    everyDays = 5,         -- he comes on every 5th game day (day 5, 10, 15...), at midday
     staySeconds = 120,     -- he waits this long (real seconds) at the town for someone to talk to him, paid or broke
-    chance = 0.15,         -- a day with someone of yours near the town (none scheduled) brings him with this chance
-    campaignName = "Bailiff Visit", -- how the scheduled request is recognised in the game's events
     range = 10000,         -- a player character must be this close to the town
     specs = specs,         -- creation order: actions, lines, dialogues, campaign
     -- Meitou only (the C# reads this before the world exists). Its campaign picks the FIRST squad template in data order whose
