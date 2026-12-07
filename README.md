@@ -34,8 +34,8 @@ Vanilla rolls never pick real towns, so vanilla towns are not raided.
 
 The **bailiff** (F8: "Town Tax Visits", off by default): the faction that owns the town sends a collector on every fifth game day
 (day 5, 10, 15...), at midday, taken from the game clock so it follows your save, and only when one of your characters is near the
-town. Nothing is rolled. If he cannot come that day (the faction is busy, or nobody of yours is near) a message says why and the next
-chance is five days later. Rules:
+town. Nothing is rolled. If he cannot come that day (the faction is busy, or nobody of yours is near) the next chance is five days later; with
+Developer mode on (F8) a message says why, and the log always does. Rules:
 
 - only towns within about 10000 units of one of your characters (otherwise that visit fails)
 - needs a loaded person in town who is not an enemy of yours (fogmen and animals are ignored)
