@@ -426,6 +426,14 @@ local lastTick = 0
 local handled = {}   -- "event|town" -> the midday (count) it has been dealt with: a visit, a failure or the daily notice
 local townsSeen = {} -- event id -> how many towns the last pass knew about, to log only changes
 
+-- The messages about whether and why a visit happens are for testing: only with Developer mode on. (The game's own arrival message and
+-- the relations change after a visit are the player's.)
+local function devNotice(text)
+    if config.DEV_MODE then
+        log.notify(text)
+    end
+end
+
 -- closing: the window is over, so a visit day on which nobody was near the town is a failed visit
 local function pass(def, force, closing)
     local day = today()
@@ -455,7 +463,7 @@ local function pass(def, force, closing)
             -- A visit that cannot happen today is told to the player. He tries again at the next midday.
             local function fail(why, reason)
                 handled[key] = noons
-                log.notify(def.noticeFailed(entry.name, why))
+                devNotice(def.noticeFailed(entry.name, why))
                 return reason
             end
             if not force then
@@ -486,7 +494,7 @@ local function pass(def, force, closing)
             local allowed, why = def.gate(census)
             if not allowed then
                 if not force then
-                    log.notify(def.noticeFailed(entry.name, texts.t("bailiff.whyNobodyThere")))
+                    devNotice(def.noticeFailed(entry.name, texts.t("bailiff.whyNobodyThere")))
                 end
                 return why
             end
@@ -498,9 +506,7 @@ local function pass(def, force, closing)
             if not started then
                 return info
             end
-            if config.DEV_MODE then -- the game's own arrival message is the player's cue; this one is for testing
-                log.notify(def.noticeComing(entry.name, faction:getName()))
-            end
+            devNotice(def.noticeComing(entry.name, faction:getName()))
             dbg("events: '" .. def.id .. "' started at '" .. entry.name .. "' (" .. tostring(faction:getName())
                 .. ", race " .. tostring(census.topRaceName) .. ", campaign " .. tostring(info) .. ")")
             return nil
