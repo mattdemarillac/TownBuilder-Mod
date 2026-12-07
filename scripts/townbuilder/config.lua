@@ -14,6 +14,9 @@ local settings = {
     -- write breadcrumbs to TownBuilder_trace.log (survives a hard crash; the KenshiLua log may not)
     TRACE = true,
     TRACE_FILE = "TownBuilder_trace.log",
+    -- at session start a trace file bigger than MAX is cut down to its newest KEEP bytes
+    TRACE_MAX_BYTES = 1048576,
+    TRACE_KEEP_BYTES = 262144,
 
     -- a plain click may place a building where the game says "too close to a town" (needs TownBuilderNative.dll)
     CLICK_PLACEMENT = true,
@@ -28,6 +31,15 @@ local settings = {
     MOVE_VISUALS = true,
     -- then delete the outpost this placement created (set false if it crashes)
     DESTROY_OUTPOST = true,
+    -- tell Engineers to look for work again (once per unfinished building): when a building is placed, and when one turns up later
+    WAKE_ENGINEERS = true,
+    -- how often (seconds) towns near an Engineer are checked for unfinished buildings it has not been told about
+    ENGINEER_CHECK_SECONDS = 10,
+    -- stopgap, superseded by the retarget above: after the move, give the player's Engineers a build order on the new building (the game only offers the site to
+    -- them through the outpost, which is deleted)
+    ASSIGN_BUILDERS = false,
+    -- only Engineers this close (game units) to the site are sent
+    BUILDER_RANGE = 3000,
 }
 
 -- Options the in-game menu (F8) can change, and where it saves them. A saved value overrides the default above.

@@ -116,6 +116,338 @@ local function logState(building, tag)
     dbg("fix: [" .. tag .. "] where: " .. util.townNames(building))
 end
 
+-- TaskType numbers (KenshiLib Enums.h): BUILD is the order a right-click on a building site gives, JOB_BUILDER is the
+-- Engineer job.
+local TASK_BUILD = 2
+local TASK_JOB_BUILDER = 125
+
+-- Hand the moved buildings to the player's builders. The game offers a build site to the Engineer job through the
+-- temporary outpost it made for the placement; once the building lives in the real town (not the player's) and the
+-- outpost is gone, nobody is offered it and the builders stand idle ("Aimless"). So give each Engineer near the site the
+-- same order a right-click on the site would: a BUILD order on the building, queued after whatever they are doing.
+local function assignBuilders(buildings)
+    if not config.ASSIGN_BUILDERS then
+        return
+    end
+    local ok, err = pcall(function()
+        local characters = getGameWorld().player:getAllPlayerCharacters()
+        local sitePos = util.posOf(buildings[1])
+        local assigned = 0
+        for index = 1, math.min(#characters, 40) do
+            local character = characters[index]
+            local okName, name = pcall(function()
+                return character:getName()
+            end)
+            name = tostring(okName and name or "?")
+            local okOrder, result = pcall(function()
+                local isBuilder = false
+                for slot = 0, character:getPermajobCount() - 1 do
+                    local job = character:getPermajob(slot)
+                    if tonumber(job) == TASK_JOB_BUILDER or tostring(job) == tostring(TASK_JOB_BUILDER) then
+                        isBuilder = true
+                    end
+                end
+                if not isBuilder then
+                    return "no Engineer job"
+                end
+                local distance = util.distBetween(util.posOf(character), sitePos)
+                if distance ~= nil and distance > config.BUILDER_RANGE then
+                    return "too far (" .. string.format("%.0f", distance) .. ")"
+                end
+                local tasks = character:getAI():getTaskSystem()
+                for _, building in ipairs(buildings) do
+                    tasks:addOrder(TASK_BUILD, building:getHandle(), building:getPosition(), false, true)
+                end
+                assigned = assigned + 1
+                return "ordered to build " .. #buildings .. " building(s)"
+            end)
+            dbg("fix: builders: " .. name .. ": " .. (okOrder and tostring(result) or ("order failed: " .. tostring(result))))
+        end
+        dbg("fix: builders: " .. assigned .. " character(s) given the build order")
+    end)
+    if not ok then
+        dbg("fix: builders: assign failed: " .. tostring(err))
+    end
+end
+
+-- Waking the Engineers. An Engineer does not notice a new building site on its own: the AI only picks a new goal when
+-- something makes it, and a character stuck on an old choice (the site it was working on is gone, finished or moved to
+-- another town) never looks again. Telling the AI to choose again (setNeedGOAP) is enough: the game's own site finder
+-- then offers the site, and its own priorities decide whether the character takes it (an Engineer who also farms may
+-- well keep farming). So the rule is not "this character looks idle" but a fact: each Engineer is nudged ONCE for each
+-- unfinished building of the player's, at placement and again when one turns up later (a half-built building left from
+-- earlier, or one in another town). Buildings are looked up fresh each time and never kept: a dismantled building's
+-- object points at freed memory.
+local woken = {} -- "<character handle>|<building handle>" -> true; pruned when the building is gone or finished
+
+local function handleText(value)
+    local okText, text = pcall(function()
+        return value:toString()
+    end)
+    return okText and tostring(text) or "?"
+end
+
+local function isEngineer(character)
+    for slot = 0, character:getPermajobCount() - 1 do
+        if tonumber(character:getPermajob(slot)) == TASK_JOB_BUILDER then
+            return true
+        end
+    end
+    return false
+end
+
+local function nameOf(object)
+    return tostring(select(2, pcall(function() return object:getName() end)))
+end
+
+-- Is this town within BUILDER_RANGE of any of these positions (its radius counts)? A town we cannot measure counts as in range.
+local function townInRange(town, positions)
+    local okRange, inRange = pcall(function()
+        local centre = util.posOf(town)
+        local okRadius, radius = pcall(function()
+            return town:getRadius()
+        end)
+        radius = okRadius and tonumber(radius) or 0
+        for _, position in ipairs(positions) do
+            local distance = util.distBetween(centre, position)
+            if distance == nil or distance <= config.BUILDER_RANGE + radius then
+                return true
+            end
+        end
+        return false
+    end)
+    return not okRange or inRange
+end
+
+-- The player's unfinished buildings in towns near the given positions (the Engineers): towns out of range are not even
+-- looked into, so the cost stays small however big the base is.
+local function unfinishedPlayerBuildings(positions)
+    local sites = {}
+    local shared = Events.TownBuilder_events
+    local towns = type(shared) == "table" and shared.playerTowns or nil
+    if type(towns) ~= "table" then
+        return sites
+    end
+    for name, town in pairs(towns) do
+        if type(town) ~= "boolean" and name ~= "Your Outpost" and townInRange(town, positions) then
+            pcall(function()
+                for building in pairs(town.buildingsManager.buildingEntities) do
+                    local ok = pcall(function()
+                        if building:getFaction():isThePlayer() then
+                            local buildState = building:getBuildState()
+                            if not buildState.isComplete and not buildState.isDismantled then
+                                sites[#sites + 1] = building
+                            end
+                        end
+                    end)
+                    if not ok then
+                        break
+                    end
+                end
+            end)
+        end
+    end
+    return sites
+end
+
+-- Nudge every Engineer in range of one of these buildings that has not been nudged for it yet. Returns how many.
+local function wakeEngineers(sites, reason)
+    local count = 0
+    local characters = getGameWorld().player:getAllPlayerCharacters()
+    for index = 1, math.min(#characters, 60) do
+        local character = characters[index]
+        pcall(function()
+            if not isEngineer(character) then
+                return
+            end
+            local here = util.posOf(character)
+            local who = handleText(character:getHandle())
+            local fresh = {}
+            for _, site in ipairs(sites) do
+                local key = who .. "|" .. handleText(site:getHandle())
+                if not woken[key] then
+                    local distance = util.distBetween(here, util.posOf(site))
+                    if distance ~= nil and distance <= config.BUILDER_RANGE then
+                        woken[key] = true
+                        fresh[#fresh + 1] = nameOf(site) .. " (" .. string.format("%.0f", distance) .. " away)"
+                    end
+                end
+            end
+            if #fresh > 0 then
+                character:getAI():getTaskSystem():setNeedGOAP()
+                count = count + 1
+                dbg("fix: engineers: " .. nameOf(character) .. " told to look again (" .. reason .. "): "
+                    .. table.concat(fresh, ", "))
+            end
+        end)
+    end
+    return count
+end
+
+-- Right after a placement: the buildings just moved into the real town.
+local function wakeEngineersFor(buildings)
+    if not config.WAKE_ENGINEERS then
+        return
+    end
+    local ok, err = pcall(function()
+        local count = wakeEngineers(buildings, "new building")
+        dbg("fix: engineers: " .. count .. " Engineer(s) told about " .. #buildings .. " new building(s)")
+    end)
+    if not ok then
+        dbg("fix: engineers: error: " .. tostring(err))
+    end
+end
+
+-- Every ENGINEER_CHECK_SECONDS: unfinished buildings near an Engineer that it has not been told about (from the save, another town).
+local lastEngineerCheck = 0
+local function keepEngineersBusy()
+    if not config.WAKE_ENGINEERS then
+        return
+    end
+    local now = util.now()
+    if now - lastEngineerCheck < config.ENGINEER_CHECK_SECONDS then
+        return
+    end
+    lastEngineerCheck = now
+    pcall(function()
+        -- nothing to do without Engineers; and only towns near an Engineer are looked into
+        local positions = {}
+        local characters = getGameWorld().player:getAllPlayerCharacters()
+        for index = 1, math.min(#characters, 60) do
+            pcall(function()
+                if isEngineer(characters[index]) then
+                    positions[#positions + 1] = util.posOf(characters[index])
+                end
+            end)
+        end
+        if #positions == 0 then
+            return
+        end
+        local sites = unfinishedPlayerBuildings(positions)
+        -- forget buildings that are gone or finished, so a rebuilt or new one is announced again
+        local present = {}
+        for _, site in ipairs(sites) do
+            present[handleText(site:getHandle())] = true
+        end
+        for key in pairs(woken) do
+            if not present[key:match("|(.*)$") or ""] then
+                woken[key] = nil
+            end
+        end
+        if #sites > 0 then
+            wakeEngineers(sites, "unfinished building")
+        end
+    end)
+end
+
+-- Builder diagnostic. The Engineer job offers a build site to a character only if the game's own condition check passes
+-- (a list of conditions about the target). When a placed building is not being built, the log has to
+-- say WHICH condition failed, so the cause can be fixed at the source. Asked 10 s and 60 s after each placement.
+-- Never keep a Building object across frames: the player can dismantle it at any moment and the object then points at freed
+-- memory (calling it crashed the game). Keep its handle and look the building up again when the diagnosis is due.
+local diagnoses = {} -- { at = time, handle = hand, label = text }
+
+local function diagnoseBuilders(building, label)
+    local ok, err = pcall(function()
+        local handle, pos = building:getHandle(), building:getPosition()
+        local okBs, buildState = pcall(function()
+            return building:getBuildState()
+        end)
+        dbg(string.format("fix: builder-check[%s] site %s progress=%s complete=%s", label,
+            tostring(select(2, pcall(function() return building:getName() end))),
+            okBs and tostring(buildState.constructionProgress) or "?", okBs and tostring(buildState.isComplete) or "?"))
+        local characters = getGameWorld().player:getAllPlayerCharacters()
+        for index = 1, math.min(#characters, 40) do
+            local character = characters[index]
+            local okCharacter, report = pcall(function()
+                local job
+                for slot = 0, character:getPermajobCount() - 1 do
+                    if tonumber(character:getPermajob(slot)) == TASK_JOB_BUILDER then
+                        job = character:getPermajobData(slot)
+                    end
+                end
+                if job == nil then
+                    return nil -- not an Engineer
+                end
+                local ai = character:getAI()
+                local tasks = ai:getTaskSystem()
+                local function say(fn)
+                    local okFn, value = pcall(fn)
+                    return okFn and tostring(value) or "?"
+                end
+                local parts = {}
+                for _, finder in ipairs({ false, true }) do
+                    local okReq, complete = pcall(function()
+                        return job:isRequirementsComplete(ai, finder)
+                    end)
+                    parts[#parts + 1] = string.format("targetFinder=%s -> complete=%s", tostring(finder),
+                        okReq and tostring(complete) or ("error " .. tostring(complete)))
+                end
+                parts[#parts + 1] = "complaint=" .. say(function() return job:getRequirementComplaint(ai, true) end)
+                    .. " subject=" .. say(function() return job.subject:toString() end)
+                return string.format("%s | goal=%s pathImpossible=%s hasOrders=%s", table.concat(parts, " | "),
+                    say(function() return tasks:getCurrentGoalString() end),
+                    say(function() return tasks:isPathImpossible(handle) end),
+                    say(function() return tasks:hasOrders() end))
+            end)
+            if okCharacter and report ~= nil then
+                dbg("fix: builder-check[" .. label .. "] " .. tostring(select(2, pcall(function() return character:getName() end)))
+                    .. ": " .. report)
+            elseif not okCharacter then
+                dbg("fix: builder-check[" .. label .. "] failed: " .. tostring(report))
+            end
+        end
+    end)
+    if not ok then
+        dbg("fix: builder-check[" .. label .. "] error: " .. tostring(err))
+    end
+end
+
+local function scheduleDiagnosis(building)
+    local okHandle, handle = pcall(function()
+        return building:getHandle()
+    end)
+    if not okHandle then
+        return
+    end
+    local now = util.now()
+    diagnoses[#diagnoses + 1] = { at = now + 10, handle = handle, label = "+10s" }
+    diagnoses[#diagnoses + 1] = { at = now + 60, handle = handle, label = "+60s" }
+end
+
+-- The building behind a handle, or nil if it was dismantled or destroyed since.
+local function liveBuilding(handle)
+    local okLive, building = pcall(function()
+        if not handle:isValid() then
+            return nil
+        end
+        return handle:getBuilding()
+    end)
+    return okLive and building or nil
+end
+
+local function runDueDiagnoses()
+    local now = util.now()
+    for index = #diagnoses, 1, -1 do
+        local entry = diagnoses[index]
+        if now >= entry.at then
+            table.remove(diagnoses, index)
+            local building = liveBuilding(entry.handle)
+            if building ~= nil then
+                diagnoseBuilders(building, entry.label)
+            else
+                dbg("fix: builder-check[" .. entry.label .. "] skipped: the site is gone (dismantled or destroyed)")
+            end
+        end
+    end
+end
+
+-- Everything that follows a building's move into the real town, for the builders.
+local function afterMove(buildings)
+    assignBuilders(buildings)
+    scheduleDiagnosis(buildings[1])
+end
+
 -- The building's graphics/interior live in its town's TownBuildingsManager. _changeTown only changes the
 -- pointer, so hand the outpost's manager contents to the real town's manager BEFORE the outpost is destroyed.
 local function moveVisuals(building, outpost, realTown)
@@ -218,21 +550,26 @@ local function fixBatch(buildings)
     logState(first, "after recalc")
 
     if not config.DESTROY_OUTPOST then
+        afterMove(buildings)
         return
     end
     if not isNewOutpost then
         dbg("fix: NOT destroying '" .. tostring(outpostName) .. "' - can't confirm it is the outpost we just created")
+        afterMove(buildings)
         return
     end
     if failed > 0 then
         dbg("fix: NOT destroying '" .. tostring(outpostName) .. "' - " .. failed .. " building(s) failed to move")
+        afterMove(buildings)
         return
     end
     if config.MOVE_VISUALS then
         moveVisuals(first, outpost, realTown)
     end
+    wakeEngineersFor(buildings)
     destroyOutpost(townList, outpost, outpostName)
     logState(first, "after outpost destroyed")
+    afterMove(buildings)
     logBuilders(first, "builders@fix")
     if config.SHOW_TOWN_NOTICE then
         local okName, townName = pcall(function()
@@ -298,6 +635,10 @@ end)
 -- Main-thread per-frame tick: do the town surgery a moment after the building exists. ---------------------
 
 on("MainBarGUI::_NV_update", function(self)
+    keepEngineersBusy()
+    if #diagnoses > 0 then
+        runDueDiagnoses()
+    end
     -- wait until the whole batch has loaded (nothing new for 1.5 s), then fix it in one go
     if #state.pendingBuildings == 0 or (util.now() - state.pendingAt) < 1.5 then
         return

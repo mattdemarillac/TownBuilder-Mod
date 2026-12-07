@@ -9,7 +9,7 @@ where the game would say "too close to another town". When you confirm, the mod 
 nearest town, deletes the outpost the game just created, and flags the town so workers take the jobs automatically.
 Buildings you own in a town can be dismantled again.
 
-**Config:** `scripts/townbuilder/config.lua` — `CLICK_PLACEMENT`, `FORCE_PLACEMENT`, `FIX_OUTPOST`, `MOVE_VISUALS`, `DESTROY_OUTPOST`,
+**Config:** `scripts/townbuilder/config.lua` — `CLICK_PLACEMENT`, `FORCE_PLACEMENT`, `FIX_OUTPOST`, `MOVE_VISUALS`, `DESTROY_OUTPOST`, `ASSIGN_BUILDERS`, `BUILDER_RANGE`,
 `SHOW_TOWN_NOTICE`, `LOG_OWNERSHIP`. Log: KenshiLua mod folder `logs/KenshiLua.log` (lines tagged `[TownBuilder]`).
 
 **Native plugin:** `TownBuilderNative.dll` (source in `native/`) covers what Lua cannot reach. See below.
@@ -180,7 +180,7 @@ NOT found`). Please send that file with `TownBuilder_trace.log`.
 | `state.lua` | state shared between modules |
 | `placement.lua` | build-mode hooks and the events from the native plugin |
 | `notices.lua` | the placement tip and "you are in <town>" messages |
-| `fix.lua` | the outpost fix: move the building to the real town, delete the temporary outpost |
+| `fix.lua` | the outpost fix: move the building to the real town, tell nearby Engineers to look for work again, once per unfinished building (`engineers` log lines), delete the outpost, log which game condition stops a builder (`builder-check` lines) |
 | `ownership.lua` | quiet ownership / import logging |
 | `events.lua`, `events/` | event framework and the events (the bailiff) |
 | `records.lua` | builds game-data records from Lua tables |
@@ -189,6 +189,7 @@ NOT found`). Please send that file with `TownBuilder_trace.log`.
 | `native/` | source of the native plugin (`native.c`, `native.def`, `build.sh`) |
 | `TownBuilderNative.dll` | the built native plugin (loaded through `RE_Kenshi.json`) |
 | `meitou.json`, `TownBuilderMeitou.dll` | the MeitouClient port's manifest and built DLL |
+| `tools/` | `re/kenshi_re.py` (look inside the game's code by function name) and `probes/` (Lua snippets for the live game); see `tools/README.md` |
 
 `.luacheckrc` and `stylua.toml` are in the repo for linting and formatting (they are not part of the Workshop upload).
 
