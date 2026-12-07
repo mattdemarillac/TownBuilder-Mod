@@ -15,6 +15,7 @@ package coroutine jit bit module arg newproxy setfenv getfenv""".split())
 OPTIONAL = set("RE_Kenshi RE_KENSHI_VERSION RE_KenshiVersion BinaryVersion_KenshiPlatform".split())
 # provided only by the Meitou build (meitou/LuaHostPatch.cs); init/townbuilder.lua checks `townbuilder ~= nil` first
 OPTIONAL.add("townbuilder")
+OPTIONAL.add("TownBuilder_setJoin")  # only the Meitou C# mod exposes it (meitou/LuaHostPatch.cs); the Lua checks type() first
 
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 dll = os.environ.get("KENSHILUA_DLL") or os.path.expanduser(

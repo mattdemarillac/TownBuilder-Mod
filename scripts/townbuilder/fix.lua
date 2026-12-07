@@ -15,6 +15,14 @@ local state = require("townbuilder.state")
 local on, dbg, trace = log.on, log.dbg, log.trace
 local townInfo, nameOfTown = util.townInfo, util.nameOfTown
 
+-- Where the host (Meitou) is about to found an outpost for a building site that stands inside a town, it asks whether the site
+-- should join that town instead. The RE_Kenshi build moves the building after the fact (below) and never asks.
+on("TownBuilder_JoinCandidate", function(record, x, z)
+    if type(TownBuilder_setJoin) == "function" then
+        TownBuilder_setJoin(config.FIX_OUTPOST)
+    end
+end)
+
 -- Who could be building this? Log every player character: their jobs (BUILD is TaskType 2), how far they are
 -- from the site, and whether they are down or unconscious. Answers "builders did nothing" from the log.
 local function logBuilders(building, label)

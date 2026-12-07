@@ -182,6 +182,18 @@ return {
     campaignName = "Bailiff Visit", -- how the scheduled request is recognised in the game's events
     range = 10000,         -- a player character must be this close to the town
     specs = specs,         -- creation order: actions, lines, dialogues, campaign
+    -- Meitou only (the C# reads this before the world exists). Its campaign picks the FIRST squad template in data order whose
+    -- leader matches `special leader`, and the game's own Mercenary guild template has the same captain and loads before ours.
+    -- So the C# makes a copy of the captain under leaderSid and points the template's leader and the campaign's special leader at it.
+    -- The game fixes a squad's race in its template (`race override`), and the squad is made later, when it loads, so a "race for this
+    -- visit" cannot be set at the start as the native build does. Instead the C# makes one copy of the captain, the squad template and the
+    -- campaign for every race the game's factions use, each forcing that race, named <sid><variantSuffix><race string id>; the event picks
+    -- the campaign for the town's race with campaignFor (the base campaign, with the default race, when the race has no copy).
+    meitou = {
+        leaderCopyOf = "1289-gamedata.base", leaderSid = sid("leader"), leaderName = "TB bailiff captain",
+        variantSuffix = "_race_",
+        campaignFor = function(raceStringId) return campaignSid .. "_race_" .. raceStringId end,
+    },
     dialogueRoots = rootIds,
     dialogueLines = lineIds,
 

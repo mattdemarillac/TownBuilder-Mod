@@ -51,6 +51,12 @@ log.on("TownBuilder_PlacementCandidate", function(preview, leftUp, insideTown, b
     end
 end)
 
+-- The host tells us when one of its own menu values changes (Meitou's Settings > Mods menu holds them; the RE_Kenshi build
+-- has no such menu and never fires this).
+log.on("TownBuilder_SettingChanged", function(key, value)
+    config[key] = value and true or false
+end)
+
 -- The native plugin is about to place a building itself (a click the game would have refused). Record it so the
 -- outpost fix knows which building is ours.
 local forcedByClick = false

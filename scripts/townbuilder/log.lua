@@ -53,9 +53,12 @@ local hookErrors, hookSeq = {}, 0
 
 local function tracebackHandler(err)
     local traceback = ""
-    pcall(function()
-        traceback = debug.traceback("", 2)
-    end)
+    -- (a host may have no debug library; indexing it here would raise an error inside the handler itself)
+    if type(debug) == "table" and type(debug.traceback) == "function" then
+        pcall(function()
+            traceback = debug.traceback("", 2)
+        end)
+    end
     return tostring(err) .. traceback
 end
 
