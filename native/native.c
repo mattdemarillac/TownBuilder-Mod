@@ -11,6 +11,29 @@
 typedef int (*AddHookFn)(void *target, void *hook, void **original);
 typedef long long (*GetRealAddressFn)(void *stub);
 
+/* Keep a log bounded: if it is over maxBytes, rewrite it with only its newest keepBytes (cut at a line boundary). */
+static void trim_log(const char *path, long maxBytes, long keepBytes) {
+    FILE *f = fopen(path, "rb");
+    long size, start;
+    char *buf;
+    size_t got;
+    if (!f) return;
+    if (fseek(f, 0, SEEK_END) != 0 || (size = ftell(f)) <= maxBytes) { fclose(f); return; }
+    start = size - keepBytes;
+    buf = (char *)malloc((size_t)keepBytes + 1);
+    if (!buf || fseek(f, start, SEEK_SET) != 0) { free(buf); fclose(f); return; }
+    got = fread(buf, 1, (size_t)keepBytes, f);
+    fclose(f);
+    {
+        size_t skip = 0;
+        while (skip < got && buf[skip] != '\n') skip++;
+        if (skip < got) skip++;
+        f = fopen(path, "wb");
+        if (f) { fwrite(buf + skip, 1, got - skip, f); fclose(f); }
+    }
+    free(buf);
+}
+
 static void log_line(const char *fmt, long long a, long long b, long long c) {
     FILE *f = fopen("TownBuilder_native.log", "a");
     if (!f) return;
@@ -656,6 +679,7 @@ static void mainBarHook(void *self) {
 }
 
 void startPluginImpl() {
+    trim_log("TownBuilder_native.log", 262144, 65536);
     CreateThread(NULL, 0, reportThread, NULL, 0, NULL);
     {
         FILE *lf = fopen("TownBuilder_native.log", "a");

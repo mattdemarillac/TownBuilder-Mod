@@ -135,7 +135,36 @@ local function keysOf(tbl)
     return table.concat(keys, ",")
 end
 
+-- Keep the trace file bounded: at session start, if it is over TRACE_MAX_BYTES, rewrite it with only its newest
+-- TRACE_KEEP_BYTES (cut at a line boundary).
+function log.trimTrace()
+    pcall(function()
+        local file = io.open(config.TRACE_FILE, "rb")
+        if not file then
+            return
+        end
+        local size = file:seek("end")
+        if size <= config.TRACE_MAX_BYTES then
+            file:close()
+            return
+        end
+        file:seek("set", size - config.TRACE_KEEP_BYTES)
+        local tail = file:read("*a")
+        file:close()
+        local newline = tail:find("\n", 1, true)
+        if newline then
+            tail = tail:sub(newline + 1)
+        end
+        local out = io.open(config.TRACE_FILE, "wb")
+        if out then
+            out:write(tail)
+            out:close()
+        end
+    end)
+end
+
 function log.logEnvironment()
+    log.trimTrace()
     log.trace("==== TownBuilder start ====")
     log.trace(
         "env: lua=" .. tostring(_VERSION) .. " jit=" .. tostring(jit and jit.version) .. " io=" .. tostring(io ~= nil)
