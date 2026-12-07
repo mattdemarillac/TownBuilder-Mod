@@ -20,7 +20,7 @@ return {
     ["fix.cantTake"] = "Town Builder: {1} は建物を受け入れられません - 通常の前哨基地として維持",
     ["fix.added"] = "Town Builder: {2} に {1} 件追加しました (前哨基地は作成されません)",
     ["bailiff.failed"] = "{1}: 徴税人の訪問が失敗しました ({2})。",
-    ["bailiff.coming"] = "{1}: {2}の徴税人が向かっています。",
+    ["bailiff.coming"] = "{1}: {2}の徴税人が現れました。",
     ["bailiff.whyNobodyNear"] = "あなたの仲間が近くにいなかった",
     ["bailiff.whyBusy"] = "{1}は別のキャンペーンで手一杯だった",
     ["bailiff.whyNobodyThere"] = "徴収できる相手がそこにいなかった",

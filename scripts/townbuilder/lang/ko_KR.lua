@@ -20,7 +20,7 @@ return {
     ["fix.cantTake"] = "Town Builder: {1}은(는) 건물을 받을 수 없습니다 - 일반 전초기지로 유지",
     ["fix.added"] = "Town Builder: {1}개를 {2}에 추가했습니다 (전초기지가 만들어지지 않음)",
     ["bailiff.failed"] = "{1}: 징수관의 방문이 실패했습니다 ({2}).",
-    ["bailiff.coming"] = "{1}: {2}의 징수관이 오고 있습니다.",
+    ["bailiff.coming"] = "{1}: {2}의 징수관이 나타났습니다.",
     ["bailiff.whyNobodyNear"] = "근처에 아군이 없었음",
     ["bailiff.whyBusy"] = "{1}이(가) 다른 작전으로 바빴음",
     ["bailiff.whyNobodyThere"] = "징수할 사람이 없었음",

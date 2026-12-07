@@ -167,6 +167,12 @@ return {
     everyDays = 5,         -- he comes on every 5th game day (day 5, 10, 15...), at midday
     staySeconds = 120,     -- he waits this long (real seconds) at the town for someone to talk to him, paid or broke
     range = 10000,         -- a player character must be this close to the town
+    -- he only comes to a town where you have one of these buildings: a Well and its two upgrades (record ids, so the game's language does
+    -- not matter; the names are only a fallback when a building's record cannot be read)
+    requires = {
+        ids = { "1921-gamedata.base", "1925-gamedata.base", "1924-gamedata.base" },
+        names = { "Well", "Well II", "Well III" },
+    },
     specs = specs,         -- creation order: actions, lines, dialogues, campaign
     -- Meitou only (the C# reads this before the world exists). Its campaign picks the FIRST squad template in data order whose
     -- leader matches `special leader`, and the game's own Mercenary guild template has the same captain and loads before ours.

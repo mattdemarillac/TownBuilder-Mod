@@ -20,7 +20,7 @@ return {
     ["fix.cantTake"] = "Town Builder: {1} no admite edificios - se mantiene como puesto avanzado normal",
     ["fix.added"] = "Town Builder: {1} añadido a {2} (sin puesto avanzado creado)",
     ["bailiff.failed"] = "{1}: la visita del alguacil falló, {2}.",
-    ["bailiff.coming"] = "{1}: un alguacil de {2} está en camino.",
+    ["bailiff.coming"] = "{1}: ha aparecido un alguacil de {2}.",
     ["bailiff.whyNobodyNear"] = "ninguno de los tuyos estaba cerca",
     ["bailiff.whyBusy"] = "{1} estaban ocupados con otra campaña",
     ["bailiff.whyNobodyThere"] = "no había nadie allí a quien cobrar",

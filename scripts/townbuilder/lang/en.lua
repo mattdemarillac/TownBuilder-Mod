@@ -25,7 +25,7 @@ return {
 
     -- the bailiff: messages (the town comes first: the game's message area may cut a long line short)
     ["bailiff.failed"] = "{1}: bailiff visit failed, {2}.",
-    ["bailiff.coming"] = "{1}: a {2} bailiff is on his way.",
+    ["bailiff.coming"] = "{1}: a {2} bailiff has appeared.",
     ["bailiff.whyNobodyNear"] = "nobody of yours was near",
     ["bailiff.whyBusy"] = "the {1} were busy with another campaign",
     ["bailiff.whyNobodyThere"] = "there was nobody there to collect from",

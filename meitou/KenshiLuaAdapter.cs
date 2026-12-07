@@ -23,7 +23,7 @@ static class KenshiLuaAdapter
     static readonly Dictionary<int, Table> Towns = [];
     static readonly Dictionary<string, Table> Records = [];
     static readonly List<DynValue> ChooseHandlers = [];
-    static readonly HashSet<int> Announced = [];
+    static readonly HashSet<string> Announced = [];
     static double lastFrame = -10;
 
     // ------------------------------------------------------------------------------------------------------------ install
@@ -107,16 +107,26 @@ static class KenshiLuaAdapter
         if (now - lastFrame >= 0.5)
         {
             lastFrame = now;
-            // Building::_NV_onBuildingLoaded: a building of the player's, and its town
+            // Building::_NV_onBuildingLoaded: a building of the player's, its town and its record; once for each kind of building in a town
             foreach (var fact in Snap.Towns)
             {
-                if (fact.Buildings == 0 || !Announced.Add(fact.Site)) continue;
+                foreach (string record in fact.Records)
+                {
+                    if (!Announced.Add(fact.Site + "|" + record)) continue;
 
-                var town = Town(fact);
-                var building = new Table(script);
-                building["getFaction"] = Fn(_ => DynValue.NewTable(Faction(Snap.PlayerFactionIndex, null)));
-                building["getTown"] = Fn(_ => DynValue.NewTable(town));
-                sandbox.CallGlobal("__kl_dispatch", "Building::_NV_onBuildingLoaded", building);
+                    var town = Town(fact);
+                    var building = new Table(script);
+                    building["getFaction"] = Fn(_ => DynValue.NewTable(Faction(Snap.PlayerFactionIndex, null)));
+                    building["getTown"] = Fn(_ => DynValue.NewTable(town));
+                    building["getName"] = Fn(_ => DynValue.NewString(record));
+                    building["getGameData"] = Fn(_ =>
+                    {
+                        var data = new Table(script);
+                        data["stringID"] = record;
+                        return DynValue.NewTable(data);
+                    });
+                    sandbox.CallGlobal("__kl_dispatch", "Building::_NV_onBuildingLoaded", building);
+                }
             }
         }
 

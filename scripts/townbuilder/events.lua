@@ -47,6 +47,11 @@ local shared = type(Events) == "table" and Events or {}
 shared.TownBuilder_playerTowns = shared.TownBuilder_playerTowns or {}
 local playerTowns = shared.TownBuilder_playerTowns -- name -> true
 events.playerTowns = playerTowns
+
+-- town name -> { [record id] = true, [building name] = true } of your buildings seen there (what an event may require, see def.requires)
+shared.TownBuilder_playerBuildings = shared.TownBuilder_playerBuildings or {}
+local playerBuildings = shared.TownBuilder_playerBuildings
+local buildingReads = 0
 log.on("Building::_NV_onBuildingLoaded", function(self)
     local ok, name, townObj = pcall(function()
         if self:getFaction():isThePlayer() then
@@ -61,8 +66,46 @@ log.on("Building::_NV_onBuildingLoaded", function(self)
         end
         -- keep the TownBase from the building: the entries in the town list are plain RootObjects without getRadius
         playerTowns[name] = townObj or true
+        local seen = playerBuildings[name]
+        if seen == nil then
+            seen = {}
+            playerBuildings[name] = seen
+        end
+        local okId, id = pcall(function() return self:getGameData().stringID end)
+        local okName, buildingName = pcall(function() return self:getName() end)
+        if okId and id ~= nil then
+            seen[tostring(id)] = true
+        end
+        if okName and buildingName ~= nil then
+            seen[tostring(buildingName)] = true
+        end
+        if buildingReads < 4 then -- the first few reads, so a log shows whether a building's record can be read
+            buildingReads = buildingReads + 1
+            dbg("events: building in " .. tostring(name) .. ": record " .. (okId and tostring(id) or ("unreadable: " .. tostring(id)))
+                .. ", name " .. (okName and tostring(buildingName) or "unreadable"))
+        end
     end
 end)
+
+-- Whether you have one of the buildings an event requires in the town (def.requires: record ids, or names when ids cannot be read).
+local function hasRequired(def, townName)
+    local need = def.requires
+    if need == nil then
+        return true
+    end
+    local seen = playerBuildings[townName] or {}
+    for _, id in ipairs(need.ids or {}) do
+        if seen[id] then
+            return true
+        end
+    end
+    for _, buildingName in ipairs(need.names or {}) do
+        if seen[buildingName] then
+            return true
+        end
+    end
+    return false
+end
 
 local loggedTown = {}
 local function candidateTowns()
@@ -199,6 +242,26 @@ function events.census(town, me)
         result.error = tostring(err)
     end
     return result
+end
+
+-- How many of your characters are inside the town (its radius + 300) and the distance of the closest one.
+local function playersInTown(town)
+    local here = util.posOf(town)
+    local okR, radius = pcall(function() return town:getRadius() end)
+    radius = (okR and type(radius) == "number" and radius or 2500) + 300
+    local count, nearest = 0, math.huge
+    for _, pos in ipairs(playerPositions()) do
+        if pos ~= nil and here ~= nil then
+            local d = util.distBetween(pos, here)
+            if d ~= nil then
+                nearest = math.min(nearest, d)
+                if d <= radius then
+                    count = count + 1
+                end
+            end
+        end
+    end
+    return count, nearest
 end
 
 -- ---------------------------------------------------------------- making the records
@@ -387,8 +450,15 @@ local function holdVisit(entry)
         return false
     end
     local now = util.now()
+    -- the stay clock runs only while one of your characters is in his town (you may be minding another town), up to a 20 minute cap
     entry.holdStart = entry.holdStart or now
-    if now - entry.holdStart > def.staySeconds then
+    entry.stayed = entry.stayed or 0
+    local last = entry.holdLast or now
+    entry.holdLast = now
+    if entry.townObj ~= nil and playersInTown(entry.townObj) > 0 then
+        entry.stayed = entry.stayed + (now - last)
+    end
+    if entry.stayed > def.staySeconds or now - entry.holdStart > 1200 then
         return false
     end
     local ok, err = pcall(function()
@@ -398,7 +468,7 @@ local function holdVisit(entry)
     if not ok and not entry.holdLogged then
         entry.holdLogged = true
         dbg("events: could not hold '" .. def.id .. "': " .. tostring(err))
-        entry.holdStart = now - def.staySeconds - 1 -- cannot hold: let him go
+        entry.holdStart = now - 1201 -- cannot hold: let him go
         return false
     end
     if not entry.holdLogged then
@@ -424,10 +494,11 @@ end
 -- ---------------------------------------------------------------- the schedule
 local lastTick = 0
 local handled = {}   -- "event|town" -> the midday (count) it has been dealt with: a visit, a failure or the daily notice
+local dayDone = {}   -- event id -> the midday (count) a town was chosen for: one town a day
 local townsSeen = {} -- event id -> how many towns the last pass knew about, to log only changes
 
--- The messages about whether and why a visit happens are for testing: only with Developer mode on. (The game's own arrival message and
--- the relations change after a visit are the player's.)
+-- The messages about why a visit did not happen are for testing: only with Developer mode on. (Where the bailiff has appeared and the
+-- relations change after a visit are the player's.)
 local function devNotice(text)
     if config.DEV_MODE then
         log.notify(text)
@@ -452,17 +523,59 @@ local function pass(def, force, closing)
     if not force and def.everyDays ~= nil and noons % def.everyDays ~= 0 then
         return
     end
-    for _, entry in ipairs(towns) do
+    -- one town only: of those he may visit, the one with the most of your characters in it (ties: the closest)
+    local picked = towns
+    if not force then
+        if dayDone[def.id] == noons then
+            return
+        end
+        picked = {}
+        local best, bestCount, bestDist = nil, 0, math.huge
+        for _, entry in ipairs(towns) do
+            local okE, eligible = pcall(function()
+                local faction = entry.town:getFaction()
+                return faction ~= nil and not faction:isThePlayer() and hasRequired(def, entry.name) and nearPlayer(entry.town, def.range)
+            end)
+            if okE and eligible then
+                local count, dist = playersInTown(entry.town)
+                if count > bestCount or (count == bestCount and dist < bestDist) then
+                    best, bestCount, bestDist = entry, count, dist
+                end
+            end
+        end
+        if best ~= nil then
+            picked = { best }
+        elseif closing then
+            -- nobody of yours near any town he could visit: one failure for the day (the first such town is named)
+            for _, entry in ipairs(towns) do
+                local okE, eligible = pcall(function()
+                    local faction = entry.town:getFaction()
+                    return faction ~= nil and not faction:isThePlayer() and hasRequired(def, entry.name)
+                end)
+                if okE and eligible then
+                    dayDone[def.id] = noons
+                    devNotice(def.noticeFailed(entry.name, texts.t("bailiff.whyNobodyNear")))
+                    break
+                end
+            end
+            return
+        end
+    end
+    for _, entry in ipairs(picked) do
         local okTown, reason = pcall(function()
             local faction = entry.town:getFaction()
             if faction == nil or faction:isThePlayer() then
                 return "town is yours"
+            end
+            if not force and not hasRequired(def, entry.name) then
+                return "none of the required buildings (a Well or its upgrades) seen there"
             end
             local key = def.id .. "|" .. entry.name
             local manager = faction.warMgr
             -- A visit that cannot happen today is told to the player. He tries again at the next midday.
             local function fail(why, reason)
                 handled[key] = noons
+                dayDone[def.id] = noons
                 devNotice(def.noticeFailed(entry.name, why))
                 return reason
             end
@@ -486,6 +599,7 @@ local function pass(def, force, closing)
             end
             if not force then
                 handled[key] = noons
+                dayDone[def.id] = noons
             end
             local census = events.census(entry.town, me)
             if not census.ok then
@@ -506,7 +620,7 @@ local function pass(def, force, closing)
             if not started then
                 return info
             end
-            devNotice(def.noticeComing(entry.name, faction:getName()))
+            log.notify(def.noticeComing(entry.name, faction:getName())) -- you may be elsewhere: always told where he is
             dbg("events: '" .. def.id .. "' started at '" .. entry.name .. "' (" .. tostring(faction:getName())
                 .. ", race " .. tostring(census.topRaceName) .. ", campaign " .. tostring(info) .. ")")
             return nil

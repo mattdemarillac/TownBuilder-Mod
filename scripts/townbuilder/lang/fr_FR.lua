@@ -20,7 +20,7 @@ return {
     ["fix.cantTake"] = "Town Builder : {1} ne peut pas accueillir de bâtiments – conservé comme avant-poste normal",
     ["fix.added"] = "Town Builder : {1} ajouté à {2} (aucun avant-poste créé)",
     ["bailiff.failed"] = "{1} : la visite de l'huissier a échoué, {2}.",
-    ["bailiff.coming"] = "{1} : un huissier de {2} est en route.",
+    ["bailiff.coming"] = "{1} : un huissier de {2} est arrivé.",
     ["bailiff.whyNobodyNear"] = "aucun des vôtres n'était à proximité",
     ["bailiff.whyBusy"] = "{1} étaient occupés par une autre campagne",
     ["bailiff.whyNobodyThere"] = "il n'y avait personne à qui réclamer l'impôt",

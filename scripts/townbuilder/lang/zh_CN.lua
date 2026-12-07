@@ -20,7 +20,7 @@ return {
     ["fix.cantTake"] = "Town Builder：{1}无法接收建筑 - 保留为普通前哨",
     ["fix.added"] = "Town Builder：已将{1}个建筑加入{2}（未创建前哨）",
     ["bailiff.failed"] = "{1}：税吏来访失败（{2}）。",
-    ["bailiff.coming"] = "{1}：一名{2}的税吏正在路上。",
+    ["bailiff.coming"] = "{1}：一名{2}的税吏出现了。",
     ["bailiff.whyNobodyNear"] = "附近没有你的人",
     ["bailiff.whyBusy"] = "{1}正忙于另一场战役",
     ["bailiff.whyNobodyThere"] = "那里没有可收税的人",

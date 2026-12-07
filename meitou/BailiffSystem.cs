@@ -104,9 +104,12 @@ public sealed class BailiffSystem : ITickSystem
             if (owner == player) continue;
 
             float radius = town.Radius;
-            int buildings = world.Buildings.All.Count(b => b.Owner == player && !b.Destroyed
-                && Vector2.Distance(new Vector2(b.Position.X, b.Position.Z), new Vector2(site.Position.X, site.Position.Z)) < radius);
+            var here = world.Buildings.All.Where(b => b.Owner == player && !b.Destroyed
+                && Vector2.Distance(new Vector2(b.Position.X, b.Position.Z), new Vector2(site.Position.X, site.Position.Z)) < radius).ToList();
+            int buildings = here.Count;
             if (buildings == 0) continue;
+            // the kinds of building there (record ids): a fact for the Lua, which decides what an event requires
+            var records = here.Select(b => b.Record).Distinct(StringComparer.Ordinal).ToList();
 
             var centre = new Vector2(site.Position.X, site.Position.Z);
             float nearest = mine.Count == 0 ? float.MaxValue : mine.Min(p => Vector2.Distance(p, centre));
@@ -126,7 +129,7 @@ public sealed class BailiffSystem : ITickSystem
 
             var top = races.OrderByDescending(r => r.Value.Count).ThenBy(r => r.Key, StringComparer.Ordinal).FirstOrDefault();
             towns.Add(new BailiffTown(town.Name, site.Index, owner, owner >= 0 ? data.Factions[owner].Name : "", buildings, nearest, count,
-                top.Key ?? "", top.Key is null ? "" : top.Value.Name, centre.X, centre.Y, radius));
+                top.Key ?? "", top.Key is null ? "" : top.Value.Name, centre.X, centre.Y, radius, records));
             foreach (var p in people)
             {
                 if (Vector2.Distance(p.At, centre) > radius + 300) continue;
@@ -157,7 +160,7 @@ public sealed class BailiffSystem : ITickSystem
 }
 
 internal sealed record BailiffTown(string Name, int Site, int Faction, string FactionName, int Buildings, double NearestPlayer, int Count,
-    string TopRace, string TopRaceName, double X, double Z, double Radius);
+    string TopRace, string TopRaceName, double X, double Z, double Radius, IReadOnlyList<string> Records);
 
 internal sealed record BailiffPerson(double X, double Z, int Faction, bool Hostile, string Race, string RaceName);
 

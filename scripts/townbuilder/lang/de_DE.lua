@@ -20,7 +20,7 @@ return {
     ["fix.cantTake"] = "Town Builder: {1} kann keine Gebäude aufnehmen – als normaler Außenposten behalten",
     ["fix.added"] = "Town Builder: {1} zu {2} hinzugefügt (kein Außenposten erstellt)",
     ["bailiff.failed"] = "{1}: Besuch des Steuereintreibers gescheitert, {2}.",
-    ["bailiff.coming"] = "{1}: Ein Steuereintreiber der Fraktion {2} ist unterwegs.",
+    ["bailiff.coming"] = "{1}: Ein Steuereintreiber der Fraktion {2} ist aufgetaucht.",
     ["bailiff.whyNobodyNear"] = "keiner deiner Leute war in der Nähe",
     ["bailiff.whyBusy"] = "{1} waren mit einer anderen Kampagne beschäftigt",
     ["bailiff.whyNobodyThere"] = "dort war niemand, von dem etwas einzutreiben war",
