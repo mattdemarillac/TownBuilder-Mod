@@ -71,7 +71,8 @@ local function candidateTowns()
         for index = 1, #towns do
             local town = towns[index]
             local name = util.nameOfTown(town)
-            if name ~= nil and playerTowns[name] then
+            -- 'Your Outpost' is the game's temporary town made around a fresh placement (the outpost fix merges it away): never a target
+            if name ~= nil and name ~= "Your Outpost" and playerTowns[name] then
                 -- each check is separate: one that errors counts as "no", it must not hide the town
                 local stored = playerTowns[name]
                 if type(stored) ~= "boolean" and util.nameOfTown(stored) == name then
