@@ -470,8 +470,16 @@ static class KenshiLuaAdapter
 /// <summary>
 /// After each UI frame of the Lua host, the adapter fires the hooks the shared Lua listens for.
 /// </summary>
-[HarmonyPatch(typeof(KenshiLuaHost), nameof(KenshiLuaHost.Tick))]
+[HarmonyPatch]
 static class AdapterFramePatch
 {
+    // Meitou 0.28 split Tick into Tick(events) => Tick(events, seconds), so naming it is ambiguous ("Ambiguous match found"):
+    // patch the overload with the most parameters, the one that does the work (the only one before 0.28), so this fires once a step
+    static MethodBase TargetMethod() =>
+        AccessTools.GetDeclaredMethods(typeof(KenshiLuaHost))
+            .Where(m => m.Name == nameof(KenshiLuaHost.Tick))
+            .OrderByDescending(m => m.GetParameters().Length)
+            .First();
+
     static void Postfix() => KenshiLuaAdapter.Frame();
 }
