@@ -1,6 +1,6 @@
 -- Copyright (C) 2026 Matthew de Marillac. GPL-3.0-or-later, see LICENSE.
 
--- In-game settings window (KenshiLua MyGUI). F8 toggles it; each option button flips one option in config and saves it
+-- In-game settings window (KenshiLua 0.4 MyGUI). F8 toggles it; each option button flips one option in config and saves it
 -- to TownBuilder_settings.txt. The Meitou build has its own menu (Settings > Mods), see meitou/.
 
 local config = require("townbuilder.config")
@@ -18,9 +18,12 @@ end
 
 -- Sizes are fractions of the screen (like KenshiLua's own windows), so the text stays readable at any resolution
 -- or UI scale. Buttons use the same skin as the KenshiLua hub.
+-- KenshiLua 0.4 moved its helper functions off the MyGUI table into mygui.ui. It is required here, not when this file loads,
+-- so a host without MyGUI (MeitouClient) still loads the module.
 local function build()
+    local ui = require("mygui.ui")
     local rows = #config.MENU_OPTIONS + 1   -- options plus the report button
-    window = MyGUI.createWindowReal("Kenshi_WindowCX", 0.36, 0.25, 0.28, 0.06 + 0.075 * rows, "TownBuilder_Menu", "Window")
+    window = ui.createWindowReal("Kenshi_WindowCX", 0.36, 0.25, 0.28, 0.06 + 0.075 * rows, "TownBuilder_Menu", "Window")
     window:setCaption(texts.t("menu.title"))
     window:on("eventWindowButtonPressed", function(sender, name)
         if name == "close" then
@@ -29,8 +32,8 @@ local function build()
     end)
     local step = 0.9 / rows
     for index, option in ipairs(config.MENU_OPTIONS) do
-        local button = window:createWidgetReal("Button", "Kenshi_Button2", 0.04, 0.02 + step * (index - 1), 0.92,
-            step * 0.82, 0, "TownBuilder_Opt" .. index)
+        local button = window:createWidgetRealT("Button", "Kenshi_Button2", 0.04, 0.02 + step * (index - 1), 0.92,
+            step * 0.82, MyGUI.Align.Center, "TownBuilder_Opt" .. index)
         button:setCaption(caption(option))
         button:on("eventMouseButtonClick", function()
             config[option.key] = not config[option.key]
@@ -41,8 +44,8 @@ local function build()
         buttons[index] = button
     end
     -- Report button: the native plugin watches for this request file, asks for confirmation, then sends the report.
-    local report = window:createWidgetReal("Button", "Kenshi_Button2", 0.04, 0.02 + step * (rows - 1), 0.92,
-        step * 0.82, 0, "TownBuilder_Report")
+    local report = window:createWidgetRealT("Button", "Kenshi_Button2", 0.04, 0.02 + step * (rows - 1), 0.92,
+        step * 0.82, MyGUI.Align.Center, "TownBuilder_Report")
     report:setCaption(texts.t("menu.report"))
     report:on("eventMouseButtonClick", function()
         -- The native plugin watches for this file and shows the confirmation popup.
@@ -64,7 +67,7 @@ local function toggle()
         window:setVisible(not window:getVisible())
     end
     if window:getVisible() then
-        MyGUI.bringToFront(window)
+        window:upLayerItem()
     end
 end
 
