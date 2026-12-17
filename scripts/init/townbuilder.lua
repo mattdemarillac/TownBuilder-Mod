@@ -12,6 +12,7 @@
 --   ownership  quiet ownership / import logging
 --   debugger   general-purpose in-game debugger, driven from the probe file (Developer mode)
 --   events     event framework (events/*.lua; the bailiff), records builds the game data from Lua tables
+--   food       which towns you build in count for the game's food-run rule (MeitouClient)
 --   menu       in-game settings window (F8)
 
 local config = require("townbuilder.config")
@@ -20,7 +21,7 @@ local log = require("townbuilder.log")
 log.logEnvironment()
 
 -- Load each module; if one fails, say so loudly and carry on with the rest.
-for _, name in ipairs({ "placement", "fix", "notices", "ownership", "events", "debugger", "menu", "probe" }) do
+for _, name in ipairs({ "placement", "fix", "notices", "ownership", "events", "food", "debugger", "menu", "probe" }) do
     if name ~= "ownership" or config.LOG_OWNERSHIP then
         local ok, err = pcall(require, "townbuilder." .. name)
         if not ok then

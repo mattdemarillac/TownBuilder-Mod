@@ -32,6 +32,8 @@ towns where you have buildings. Each event is one readable Lua file in `scripts/
 (campaign, dialogue, conditions) is built from Lua tables at runtime by `records.lua`, so there is no `.mod` to maintain. Dialogue needs the native plugin: it exposes the game's own `DialogDataManager::_createData` to Lua (`TownBuilder_createDialogue`), because no Lua binding can build a dialogue object.
 Vanilla rolls never pick real towns, so vanilla towns are not raided.
 
+**Food runs** (MeitouClient, Settings > Mods: "Food runs in towns you build in", on by default): the game gives your people no errand to fetch food from a barrel or store in another faction's town unless you own a house there, so a base built inside such a town starves beside a full barrel. With this on, a town where you have buildings counts as yours for that one rule. Nothing else about the town changes.
+
 The **bailiff** (F8: "Town Tax Visits", off by default): the faction that owns the town sends a collector on every fifth game day
 (day 5, 10, 15...), at midday, taken from the game clock so it follows your save, and only to a town where you have a Well (or its upgrades) and one of your characters is near. He visits one town a day: the one with the most of your characters in it. A message tells you where he has appeared, and his stay only runs while one of your characters is in that town. Nothing is rolled. If he cannot come that day (the faction is busy, or nobody of yours is near) the next chance is five days later; with
 Developer mode on (F8) a message says why, and the log always does. Rules:

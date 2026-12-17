@@ -19,6 +19,10 @@ public sealed class BailiffSystem : ITickSystem
     /// <summary>
     /// What the Lua reads: the last snapshot, replaced whole.
     /// </summary>
+    /// <summary>The live world and population, for the developer probe's reflection bridge only (Reflect.cs).</summary>
+    internal static volatile World? LiveWorld;
+    internal static volatile PopulationSystem? LivePopulation;
+
     internal static volatile BailiffSnapshot Current = BailiffSnapshot.Empty;
 
     /// <summary>
@@ -37,6 +41,8 @@ public sealed class BailiffSystem : ITickSystem
 
     public void Schedule(World world)
     {
+        LiveWorld = world;
+        LivePopulation = world.SystemOf<PopulationSystem>();
         if (world.SystemOf<PopulationSystem>() is not { } population) return;
 
         while (Actions.TryDequeue(out var action))

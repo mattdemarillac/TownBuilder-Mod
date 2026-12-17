@@ -13,7 +13,15 @@ local util = require("townbuilder.util")
 local PROBE, OUT = "TownBuilder_probe.lua", "TownBuilder_probe_out.log"
 local lastCheck = 0
 
+-- Under Meitou the Lua cannot write or rename files: the C# adapter does those two things (townbuilder.takeProbe /
+-- townbuilder.appendProbeOut). Under RE_Kenshi plain io does.
+local host = type(townbuilder) == "table" and townbuilder or nil
+
 local function append(text)
+    if host and host.appendProbeOut then
+        pcall(host.appendProbeOut, text)
+        return
+    end
     pcall(function()
         local file = io.open(OUT, "a")
         if file then
@@ -24,15 +32,23 @@ local function append(text)
 end
 
 local function runProbe(mainBar)
-    local file = io.open(PROBE, "r")
-    if not file then
-        return
+    local source
+    if host and host.takeProbe then
+        source = host.takeProbe() -- also marks it done
+    else
+        local file = io.open(PROBE, "r")
+        if not file then
+            return
+        end
+        source = file:read("*a")
+        file:close()
+        -- mark it done first, so a probe that crashes the game is not run again on the next start
+        if not os.rename(PROBE, PROBE .. ".done") then
+            os.remove(PROBE)
+        end
     end
-    local source = file:read("*a")
-    file:close()
-    -- mark it done first, so a probe that crashes the game is not run again on the next start
-    if not os.rename(PROBE, PROBE .. ".done") then
-        os.remove(PROBE)
+    if not source then
+        return
     end
     append("=== probe run " .. os.date("%Y-%m-%d %H:%M:%S") .. " (" .. #source .. " bytes)")
     -- the loaded modules, so a probe can read settings and call mod functions (require is not available here)
@@ -40,7 +56,32 @@ local function runProbe(mainBar)
     modules.d = (type(Events) == "table" and Events.TownBuilder_debugger) or nil
     pcall(function() modules.events = (type(Events) == "table" and Events.TownBuilder_events) or require("townbuilder.events") end) -- the live copy: require may hand back a stale one after a hot reload
     pcall(function() modules.records = require("townbuilder.records") end)
+    -- dump(x, depth): the properties and fields of a backend object (MeitouClient: a handle from rt.world() etc.), nested `depth` levels
+    local function dump(x, depth, indent)
+        indent = indent or ""
+        if type(x) ~= "table" or not rt then
+            append(indent .. tostring(x))
+            return
+        end
+        append(indent .. tostring(x))
+        if (depth or 0) <= 0 then
+            return
+        end
+        for _, member in ipairs(rt.members(x)) do
+            if not member:find("(", 1, true) then
+                local name = member:match("^(%S+)")
+                local ok, value = pcall(function() return x[name] end)
+                if ok and type(value) == "table" then
+                    append(indent .. "  " .. name .. " =")
+                    dump(value, depth - 1, indent .. "    ")
+                else
+                    append(indent .. "  " .. name .. " = " .. tostring(ok and value or ("ERR " .. tostring(value))))
+                end
+            end
+        end
+    end
     local env = setmetatable({
+        dump = dump,
         tb = modules,
         d = modules.d, -- the debugger (debugger.lua)
         mainBar = mainBar, -- the MainBarGUI the per-frame hook was called with (reach the map screen etc. through it)
@@ -52,13 +93,27 @@ local function runProbe(mainBar)
             append(table.concat(parts, "\t"))
         end,
     }, { __index = _G })
-    local chunk, err = loadstring(source, "probe")
+    local chunk, err
+    if host and host.compile then -- MeitouClient: the sandbox has no load
+        chunk, err = host.compile(source, env)
+    elseif setfenv and loadstring then -- LuaJIT (Lua 5.1)
+        chunk, err = loadstring(source, "probe")
+        if chunk then
+            setfenv(chunk, env)
+        end
+    else -- plain Lua 5.2: the environment goes to load
+        chunk, err = load(source, "probe", "t", env)
+    end
     if not chunk then
         append("COMPILE ERROR: " .. tostring(err))
         return
     end
-    setfenv(chunk, env)
-    local ok, result = xpcall(chunk, debug.traceback)
+    local ok, result = xpcall(chunk, function(e)
+        if type(debug) == "table" and debug.traceback then
+            return debug.traceback(tostring(e), 2)
+        end
+        return tostring(e)
+    end)
     append(ok and ("=== done" .. (result ~= nil and (" -> " .. tostring(result)) or ""))
         or ("RUNTIME ERROR: " .. tostring(result)))
 end

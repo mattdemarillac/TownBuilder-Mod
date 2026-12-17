@@ -102,6 +102,19 @@ static class KenshiLuaAdapter
     {
         if (sandbox is null || sandbox.Faulted) return;
 
+        // whatever the Lua (a developer probe included) or a bridge throws stays here: it must never reach the game
+        try
+        {
+            FrameInner();
+        }
+        catch (Exception e)
+        {
+            TownBuilderMod.LogThrottled("Lua frame failed, ignored: " + e.GetType().Name + ": " + e.Message);
+        }
+    }
+
+    static void FrameInner()
+    {
         LuaBridge.EnsureSynced();
         double now = Clock.Elapsed.TotalSeconds;
         if (now - lastFrame >= 0.5)

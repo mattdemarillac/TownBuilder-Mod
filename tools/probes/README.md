@@ -5,6 +5,18 @@ mode on (F8); within a couple of seconds the mod runs it, appends its output to 
 the file to `.done`. Inside a probe: `print`, `tb` (config, log, util, events), `mainBar`, `d` (the debugger) and the
 game's Lua API (`getGameWorld()`, `getSharedKing()`).
 
+Under MeitouClient it is the same: turn on "Developer mode" in Settings > Mods, and put `TownBuilder_probe.lua` in the
+mod's folder (next to `TownBuilderMeitou.dll`); the output goes to `TownBuilder_probe_out.log` there. Meitou's Lua is Lua 5.2
+(MoonSharp) with no `os` or `debug`, so avoid those in a probe; the game objects are the adapter's, not the real ones.
+
+Under MeitouClient a probe can also walk the live backend through `rt` (meitou/Reflect.cs): `rt.world()`, `rt.population()`,
+`rt.static("Full.Type.Name")`; `h.Member` reads a property or field (private ones too), `h:Method(args)` calls a method, `h[1]` indexes
+a list or array, `rt.items(h)` lists a collection, `rt.members(h)` names what an object has, `dump(h, depth)` prints an object. `eating.lua`
+is an example. It reads the live world without a lock. Every reflection failure is a Lua error, so `pcall` catches it; the frame hook
+also catches anything else, so a probe cannot take the game down. Do not loop over every character or building one reflection call at a time
+(Meitou's Lua stops a call after 600k instructions): use the bulk reads, which do the loop in C#: `rt.characters({"Name", "Medical.Hunger",
+"@Task"})` (one row per living character, `@` reads the tick state, `slot` and `mine` are added) and `rt.pluck(collection, {paths})`.
+
 Things learned the hard way:
 
 - A set is iterated with `for item in pairs(set)`, not `for _, item in pairs(set)` (the value is just `true`).

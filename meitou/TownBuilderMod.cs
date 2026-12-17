@@ -43,6 +43,8 @@ public sealed class TownBuilderMod : IMod, IModDataPhase
         LuaBridge.Push("CLICK_PLACEMENT", Settings.ClickPlacement);
         LuaBridge.Push("FIX_OUTPOST", Settings.JoinTown);
         LuaBridge.Push("BAILIFF", Settings.TaxVisits);
+        LuaBridge.Push("FOOD_RUNS", Settings.FoodRuns);
+        LuaBridge.Push("DEV_MODE", Settings.DeveloperMode);
     }
 
     /// <summary>
@@ -95,6 +97,12 @@ public sealed class TownBuilderSettings
 
     [Setting("Town tax visits", Hint = "A faction that owns a town where you have buildings sends a bailiff to collect tribute.")]
     public bool TaxVisits { get; set; } = false;
+
+    [Setting("Food runs in towns you build in", Hint = "On: your people fetch food from your barrels in another faction's town where you have built. Off: the game's rule (no food run there unless you own a house).")]
+    public bool FoodRuns { get; set; } = true;
+
+    [Setting("Developer mode", Hint = "Runs TownBuilder_probe.lua from the mod folder inside the game and writes TownBuilder_probe_out.log next to it. Leave off unless you are developing.")]
+    public bool DeveloperMode { get; set; } = false;
 
     [Setting("Send diagnostic report", Button = "Send", Hint = "Saves a report (settings, mod list, recent log; your user name is removed) and asks you to press again to send it to the developer.")]
     public Action DiagnosticReport { get; } = () => TownBuilderMeitou.DiagnosticReport.Press();

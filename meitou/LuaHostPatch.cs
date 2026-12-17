@@ -26,6 +26,8 @@ static class LuaInstallPatch
         // the answers, as the native plugin's TownBuilder_setAllow is: the shared Lua calls them from its handlers
         sandbox.Expose("", "TownBuilder_setAllow", args => LuaBridge.Answer("allow", args.Count > 0 && args[0].CastToBool()));
         sandbox.Expose("", "TownBuilder_setJoin", args => LuaBridge.Answer("join", args.Count > 0 && args[0].CastToBool()));
+        FoodRunPatch.Install(sandbox);
+        ProbeAdapter.Install(sandbox);
         KenshiLuaAdapter.Install(sandbox);
         LuaBridge.Attach(sandbox);
         TownBuilderMod.Log("TownBuilder: Lua functions exposed to " + modId);

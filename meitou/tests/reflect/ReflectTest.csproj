@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <MeitouPublicized>true</MeitouPublicized>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../*.cs" />
+    <Reference Include="$(NuGetPackageRoot)meitou.references/0.27.0/assemblies/$(TargetFramework)/ref/Meitou.Lua.dll" Private="false" />
+    <PackageReference Include="Meitou.References" Version="0.27.0" />
+  </ItemGroup>
+</Project>
