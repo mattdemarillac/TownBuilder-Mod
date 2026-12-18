@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Runs TownBuilder's real Lua (scripts/) under MeitouClient's Lua sandbox (MoonSharp, Lua 5.2) through the C# host port.
+       Build the mod first (dotnet build -c Release in meitou/), then: dotnet run -c Release (from this folder). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>PortTests</AssemblyName>
+    <MeitouPublicized>true</MeitouPublicized>
+    <NoWarn>$(NoWarn);CS0436</NoWarn>
+    <!-- no deps file: the runtime then loads every assembly in the output folder, the game's copied ones included -->
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <!-- the game's own assemblies to run against (the package only has them for compiling) -->
+    <MeitouGame Condition="'$(MeitouGame)' == ''">$(HOME)/.local/share/Meitou/versions/0.27.0</MeitouGame>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Meitou.References" Version="0.27.0" />
+    <Reference Include="$(NuGetPackageRoot)meitou.references/0.27.0/assemblies/$(TargetFramework)/ref/Meitou.Lua.dll" />
+    <Reference Include="TownBuilderMeitou"><HintPath>../../bin/Release/net11.0/TownBuilderMeitou.dll</HintPath></Reference>
+  </ItemGroup>
+  <Target Name="CopyGame" AfterTargets="Build">
+    <ItemGroup>
+      <GameAssembly Include="$(MeitouGame)/*.dll" />
+    </ItemGroup>
+    <Error Condition="'@(GameAssembly)' == ''" Text="No Meitou assemblies in $(MeitouGame): pass -p:MeitouGame=&lt;the game's folder&gt;" />
+    <Copy SourceFiles="@(GameAssembly)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

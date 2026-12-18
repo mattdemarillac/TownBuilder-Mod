@@ -33,7 +33,7 @@ static class TownForPatch
         }
 
         // whether the site joins that town is the Lua's to say (event TownBuilder_JoinCandidate); no Lua, an outpost as in the base game
-        if (!LuaBridge.AnyForeign(around)
+        if (around.Count == 0
             || !LuaBridge.Ask("TownBuilder_JoinCandidate", "join", around, site.Record.ToString(), (double)site.Position.X, (double)site.Position.Z))
             return true;
 

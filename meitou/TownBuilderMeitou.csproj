@@ -17,4 +17,8 @@
   <ItemGroup>
     <PackageReference Include="Meitou.References" Version="0.27.0" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- tests/port runs the mod's real Lua against this adapter and reads the snapshot it feeds it -->
+    <InternalsVisibleTo Include="PortTests" />
+  </ItemGroup>
 </Project>

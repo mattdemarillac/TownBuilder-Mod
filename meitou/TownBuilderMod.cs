@@ -117,7 +117,7 @@ static class TownBlockPatch
         // the game says "too close to a town": whether a click may place anyway is the Lua's to say (the same event the native plugin fires);
         // no Lua, no lift
         var around = TownBuilderMod.TownsHolding(at, towns, playerFactionId);
-        if (!LuaBridge.AnyForeign(around)) return;
+        if (around.Count == 0) return;
         if (!LuaBridge.Ask("TownBuilder_PlacementCandidate", "allow", around, DynValue.Nil, false, true, false)) return;
 
         __result = PlacementFailure.None;

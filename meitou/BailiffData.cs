@@ -7,13 +7,13 @@ using MoonSharp.Interpreter;
 namespace TownBuilderMeitou;
 
 /// <summary>
-/// The bailiff's game data (dialogue, lines, actions, squad, campaign). The Lua file scripts/townbuilder/events/bailiff.lua holds them as plain
+/// The bailiff's game data (dialogue, lines, actions, squad, campaign). The Lua file scripts/townbuilder/domain/events/bailiff.lua holds them as plain
 /// tables, the same ones the native build turns into records at run time; Meitou only takes records in its data phase, before any Lua host
 /// exists, so this reads the same tables with a throwaway script and queues them as records. No bailiff logic is here.
 /// </summary>
 internal static class BailiffData
 {
-    const string File = "scripts/townbuilder/events/bailiff.lua";
+    const string File = "scripts/townbuilder/domain/events/bailiff.lua";
 
     /// <summary>
     /// Facts about the records made here, for the Lua adapter (TownBuilder_campaignSquad, TownBuilder_raceVariant): a campaign's first squad

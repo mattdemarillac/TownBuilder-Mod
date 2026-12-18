@@ -1,13 +1,14 @@
 -- Copyright (C) 2026 Matthew de Marillac. GPL-3.0-or-later, see LICENSE.
 
--- In-game settings window (KenshiLua MyGUI). F8 toggles it; each option button flips one option in config and saves it
+-- Port internals (KenshiLua): the in-game settings window (KenshiLua MyGUI). F8 toggles it; each option button flips one option in config and saves it
 -- to TownBuilder_settings.txt. The Meitou build has its own menu (Settings > Mods), see meitou/.
 
-local config = require("townbuilder.config")
-local log = require("townbuilder.log")
-log.module("menu")
-local util = require("townbuilder.util")
-local texts = require("townbuilder.texts")
+local config = require("townbuilder.domain.config")
+local log = require("townbuilder.domain.log")
+local hooks = require("townbuilder.ports.internal.hooks")
+hooks.module("ports.menu")
+local util = require("townbuilder.domain.util")
+local texts = require("townbuilder.domain.texts")
 
 local window, buttons = nil, {}
 local requestedAt = nil   -- when the report button was clicked, until the native plugin has picked the request up
@@ -79,16 +80,16 @@ local function onKey(source, keycode)
     end
 end
 
-log.on("InputHandler::keyDownEvent", function(self, keycode)
+hooks.on("InputHandler::keyDownEvent", function(self, keycode)
     onKey("keyDownEvent", keycode)
 end)
-log.on("MainBarGUI::pressedKey", function(self, keycode)
+hooks.on("MainBarGUI::pressedKey", function(self, keycode)
     onKey("pressedKey", keycode)
 end)
 
 -- The native plugin deletes the request file within a fraction of a second. If it is still there, the plugin is not
 -- loaded: say so on screen, since otherwise the click would silently do nothing.
-log.on("MainBarGUI::_NV_update", function(self)
+hooks.on("MainBarGUI::_NV_update", function(self)
     if requestedAt == nil or (util.now() - requestedAt) < 3 then
         return
     end

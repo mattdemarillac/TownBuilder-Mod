@@ -5,21 +5,22 @@
 -- to TownBuilder_probe.lua.done. It lets a developer test ideas against a loaded save without restarting the game.
 -- It runs whatever file is there, so leave Developer mode off unless you are developing.
 
-local config = require("townbuilder.config")
-local log = require("townbuilder.log")
-log.module("probe")
-local util = require("townbuilder.util")
+local config = require("townbuilder.domain.config")
+local log = require("townbuilder.domain.log")
+local developing = require("townbuilder.ports.for_developing")
+local running = require("townbuilder.ports.for_running")
+running.module("probe")
+local util = require("townbuilder.domain.util")
 
 local PROBE, OUT = "TownBuilder_probe.lua", "TownBuilder_probe_out.log"
 local lastCheck = 0
 
--- Under Meitou the Lua cannot write or rename files: the C# adapter does those two things (townbuilder.takeProbe /
--- townbuilder.appendProbeOut). Under RE_Kenshi plain io does.
-local host = type(townbuilder) == "table" and townbuilder or nil
+-- A game whose Lua cannot write or rename files (MeitouClient) does those two things itself (developing.takeProbe / developing.appendProbeOut);
+-- otherwise plain io does.
 
 local function append(text)
-    if host and host.appendProbeOut then
-        pcall(host.appendProbeOut, text)
+    if developing.appendProbeOut then
+        pcall(developing.appendProbeOut, text)
         return
     end
     pcall(function()
@@ -33,8 +34,8 @@ end
 
 local function runProbe(mainBar)
     local source
-    if host and host.takeProbe then
-        source = host.takeProbe() -- also marks it done
+    if developing.takeProbe then
+        source = developing.takeProbe() -- also marks it done
     else
         local file = io.open(PROBE, "r")
         if not file then
@@ -54,12 +55,20 @@ local function runProbe(mainBar)
     -- the loaded modules, so a probe can read settings and call mod functions (require is not available here)
     local modules = { config = config, log = log, util = util }
     modules.d = (type(Events) == "table" and Events.TownBuilder_debugger) or nil
-    pcall(function() modules.events = (type(Events) == "table" and Events.TownBuilder_events) or require("townbuilder.events") end) -- the live copy: require may hand back a stale one after a hot reload
-    pcall(function() modules.records = require("townbuilder.records") end)
-    -- dump(x, depth): the properties and fields of a backend object (MeitouClient: a handle from rt.world() etc.), nested `depth` levels
+    pcall(function() modules.events = (type(Events) == "table" and Events.TownBuilder_events) or require("townbuilder.domain.events") end) -- the live copy: require may hand back a stale one after a hot reload
+    modules.ports = {
+        world = require("townbuilder.ports.for_reading_the_world"),
+        holding = require("townbuilder.ports.for_holding_events"),
+        player = require("townbuilder.ports.for_telling_the_player"),
+        running = running,
+        developing = developing,
+    }
+    modules.records = developing.records
+    -- dump(x, depth): the properties and fields of a backend object (MeitouClient: a handle from rt.world() etc.), nested `depth` levels;
+    -- only where the game can list an object's members (developing.members)
     local function dump(x, depth, indent)
         indent = indent or ""
-        if type(x) ~= "table" or not rt then
+        if type(x) ~= "table" or not developing.members then
             append(indent .. tostring(x))
             return
         end
@@ -67,7 +76,7 @@ local function runProbe(mainBar)
         if (depth or 0) <= 0 then
             return
         end
-        for _, member in ipairs(rt.members(x)) do
+        for _, member in ipairs(developing.members(x)) do
             if not member:find("(", 1, true) then
                 local name = member:match("^(%S+)")
                 local ok, value = pcall(function() return x[name] end)
@@ -84,7 +93,7 @@ local function runProbe(mainBar)
         dump = dump,
         tb = modules,
         d = modules.d, -- the debugger (debugger.lua)
-        mainBar = mainBar, -- the MainBarGUI the per-frame hook was called with (reach the map screen etc. through it)
+        mainBar = mainBar, -- what the game's tick passed along (the original game: the MainBarGUI; reach the map screen etc. through it)
         print = function(...)
             local parts = {}
             for index = 1, select("#", ...) do
@@ -94,8 +103,8 @@ local function runProbe(mainBar)
         end,
     }, { __index = _G })
     local chunk, err
-    if host and host.compile then -- MeitouClient: the sandbox has no load
-        chunk, err = host.compile(source, env)
+    if developing.compile then -- a sandbox without load (MeitouClient)
+        chunk, err = developing.compile(source, env)
     elseif setfenv and loadstring then -- LuaJIT (Lua 5.1)
         chunk, err = loadstring(source, "probe")
         if chunk then
@@ -121,7 +130,7 @@ end
 -- Registered always, but does nothing until Developer mode is on, so the F8 switch works without a restart.
 local hotReloadAsked = false
 
-log.on("MainBarGUI::_NV_update", function(mainBar)
+running.on("tick", function(mainBar)
     if not config.DEV_MODE then
         return nil
     end
@@ -133,7 +142,9 @@ log.on("MainBarGUI::_NV_update", function(mainBar)
     if not hotReloadAsked then
         hotReloadAsked = true
         local ok, err = pcall(function()
-            KenshiLua.enableHotReload()
+            if developing.enableHotReload then
+                developing.enableHotReload()
+            end
         end)
         log.dbg("dev mode: hot reload requested ok=" .. tostring(ok) .. (ok and "" or (" err=" .. tostring(err)))
             .. "; probe watching " .. PROBE)

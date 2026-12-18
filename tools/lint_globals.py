@@ -44,5 +44,13 @@ for name, where in sorted(reads.items()):
         continue
     bad += 1
     print("unknown global %-30s %s" % (name, ", ".join(sorted(where))))
-print("globals: %d read, %d unknown" % (len(reads), bad))
+# The hexagonal boundary (ARCHITECTURE.md): the domain (scripts/townbuilder/domain/) reaches the game only through the ports
+# (scripts/townbuilder/ports/), which are written on KenshiLua's API and the native plugin's functions. A domain file may read the
+# standard library, its own globals and Events (the shared table, used only to keep state across a hot reload), nothing of the game's.
+for name, where in sorted(reads.items()):
+    inside = sorted(w for w in where if w.replace(os.sep, "/").startswith("scripts/townbuilder/domain/"))
+    if inside and name not in STD and name != "Events" and name not in defined:
+        bad += 1
+        print("domain reads game global %-20s %s (go through a port)" % (name, ", ".join(inside)))
+print("globals: %d read, %d unknown or read by the domain" % (len(reads), bad))
 sys.exit(1 if bad else 0)

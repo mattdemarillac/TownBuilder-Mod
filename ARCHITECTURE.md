@@ -28,8 +28,33 @@ If a native call from lua can't work against C# make an adapter.
 
 | Layer | Where | Job |
 |---|---|---|
-| Lua | `scripts/init/townbuilder.lua`, `scripts/townbuilder/*.lua` | All logic, settings (`config.lua`), menu (`menu.lua`), placement rules, outpost fix, notices |
+| Lua domain | `scripts/townbuilder/domain/` | The rules and settings: placement, notices, events (the bailiff), food runs, the probe. Reaches the game only through the ports |
+| Lua ports | `scripts/townbuilder/ports/for_*.lua`, `ports/internal/` | The interface to the game, written on KenshiLua's API and the native plugin's `TownBuilder_*` functions and events. `internal/` is the KenshiLua code behind them (towns, campaigns, records, the outpost fix, the F8 menu) |
 | Native plugin | `native/native.c` -> `TownBuilderNative.dll` | RE_Kenshi / KenshiLib hooks: placement click, green preview, "too close" message, `canDismantle`. Fires `TownBuilder_PlacementCandidate` and `TownBuilder_ForcedPlacement`; Lua answers with `TownBuilder_setAllow` |
+
+## Ports
+
+KenshiLua is the definition. The ports are written directly on its API, its events and the native plugin's
+`TownBuilder_*` functions and events, and they take those as correct. There are no adapters in the Lua.
+
+```
+domain/  --calls-->  ports/for_*.lua  --KenshiLua API-->  original game: KenshiLua + TownBuilderNative.dll
+                                                          MeitouClient:  TownBuilderMeitou.dll provides the same calls
+```
+
+| Port | Kind | What it is for |
+|---|---|---|
+| `for_running` | driving | game events: `tick`, `lineSaid`, `setting`; hot-reload registration |
+| `for_placing` | driving | the game asks `placement` / `join`, the domain answers |
+| `for_changing_settings` | driving | the F8 menu (original game) |
+| `for_reading_the_world` | driven | day, placement preview, your towns, positions, census, faction busy, money, language |
+| `for_telling_the_player` | driven | on-screen messages |
+| `for_holding_events` | driven | prepare, start, hold an event's campaign; relations |
+| `for_feeding` | driven, optional | the food-run rule, where the game offers it |
+| `for_developing` | driven, optional | probe file, hot reload, records, diagnostics |
+
+If MeitouClient cannot provide a KenshiLua call the ports use, the C# (`meitou/KenshiLuaAdapter.cs`) changes to provide
+it. The Lua does not branch on the game. `tools/lint_globals.py` fails if a domain file reads a game global.
 
 ## How a decision flows
 
@@ -38,18 +63,20 @@ game action -> DLL hook -> Lua event (facts only) -> Lua decides -> DLL applies 
 ```
 
 Example: the game refuses a click as "too close to a town". `native.c` fires `TownBuilder_PlacementCandidate`
-with what it knows. `placement.lua` reads `config.CLICK_PLACEMENT` and calls `TownBuilder_setAllow(...)`. The DLL
+with what it knows. `ports/internal/placement.lua` asks the domain through `for_placing`; `domain/placement.lua` reads
+`config.CLICK_PLACEMENT` and answers, and the port calls `TownBuilder_setAllow(...)`. The DLL
 places the building or does not. The setting, and the choice, never leave Lua.
 
 ## Settings and menu
 
-- Settings live in `scripts/townbuilder/config.lua`, saved to `TownBuilder_settings.txt`.
-- The in-game menu is `scripts/townbuilder/menu.lua` (KenshiLua MyGUI, F8). It only flips values in `config`.
+- Settings live in `scripts/townbuilder/domain/config.lua`, saved to `TownBuilder_settings.txt`.
+- The in-game menu is `scripts/townbuilder/ports/internal/menu.lua` (KenshiLua MyGUI, F8). It only flips values in `config`.
 - The native plugin has no settings page or copy of a setting.
 
 ## Adding a feature
 
-1. Write it in Lua.
-2. Can Lua do it with the existing hooks and bindings? Done.
-3. If not, add the smallest DLL hook that exposes the missing fact or action, as an event or function. No rules.
-4. Keep offsets out of the DLL: use KenshiLib exports and headers, never addresses from the exe on disk.
+1. Write the rule in `domain/`.
+2. Does a port already give it what it needs? Done. If not, add the function to a port, written on KenshiLua's API.
+3. If MeitouClient lacks that KenshiLua call, provide it in `meitou/KenshiLuaAdapter.cs`.
+4. If KenshiLua lacks it too, add the smallest DLL hook that exposes the missing fact or action, as an event or function. No rules.
+5. Keep offsets out of the DLL: use KenshiLib exports and headers, never addresses from the exe on disk.

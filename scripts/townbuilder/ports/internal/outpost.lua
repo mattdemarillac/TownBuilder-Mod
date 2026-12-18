@@ -1,34 +1,32 @@
 -- Copyright (C) 2026 Matthew de Marillac. GPL-3.0-or-later, see LICENSE.
 
--- The outpost fix. Placing a building inside a town makes the game create a temporary "Your Outpost" for it.
+-- Port internals (KenshiLua): the outpost fix. Whether a building placed inside a town joins it is the answer the domain gives (port for_placing,
+-- question "join"); this is how the original game is made to do it. Placing a building inside a town makes the game create a temporary "Your Outpost" for it.
 -- A moment after the building loads we move it into the real town, hand its visuals to that town, and delete
 -- the temporary outpost.
 --
 -- HARD RULE: never call townList:destroy on anything but the outpost THIS placement just created. Every step
 -- below is guarded for that (one fix per placement, only the building we placed, name/position checks).
 
-local config = require("townbuilder.config")
-local log = require("townbuilder.log")
-local util = require("townbuilder.util")
-local texts = require("townbuilder.texts")
-local state = require("townbuilder.state")
+local config = require("townbuilder.domain.config")
+local log = require("townbuilder.domain.log")
+local hooks = require("townbuilder.ports.internal.hooks")
+hooks.module("ports.outpost")
+local util = require("townbuilder.domain.util")
+local describe = require("townbuilder.ports.internal.describe")
+local towns = require("townbuilder.ports.internal.towns")
+local texts = require("townbuilder.domain.texts")
+local state = require("townbuilder.ports.internal.state")
+local placing = require("townbuilder.ports.for_placing")
 
-local on, dbg, trace = log.on, log.dbg, log.trace
-local townInfo, nameOfTown = util.townInfo, util.nameOfTown
-
--- Where the host (Meitou) is about to found an outpost for a building site that stands inside a town, it asks whether the site
--- should join that town instead. The RE_Kenshi build moves the building after the fact (below) and never asks.
-on("TownBuilder_JoinCandidate", function(record, x, z)
-    if type(TownBuilder_setJoin) == "function" then
-        TownBuilder_setJoin(config.FIX_OUTPOST)
-    end
-end)
+local on, dbg, trace = hooks.on, log.dbg, log.trace
+local townInfo, nameOfTown = describe.townInfo, describe.nameOfTown
 
 -- Who could be building this? Log every player character: their jobs (BUILD is TaskType 2), how far they are
 -- from the site, and whether they are down or unconscious. Answers "builders did nothing" from the log.
 local function logBuilders(building, label)
     local ok, err = pcall(function()
-        local sitePos = util.posOf(building)
+        local sitePos = describe.posOf(building)
         local characters = getGameWorld().player:getAllPlayerCharacters()
         dbg(label .. ": " .. #characters .. " player characters")
         for index = 1, math.min(#characters, 40) do
@@ -50,7 +48,7 @@ local function logBuilders(building, label)
                 local shownName = tostring(okJob and jobName or "?")
                 jobs[#jobs + 1] = shownName .. "(" .. tostring(okType and jobType or "?") .. ")"
             end
-            local distance = util.distBetween(util.posOf(character), sitePos)
+            local distance = util.distBetween(describe.posOf(character), sitePos)
             local okDown, down = pcall(function()
                 return character:isDown()
             end)
@@ -121,8 +119,8 @@ local function logState(building, tag)
     end)
     parts[#parts + 1] = "townHasPlayerBldgs=" .. (okPlayer and tostring(hasPlayerBuildings) or "?")
     dbg("fix: [" .. tag .. "] " .. table.concat(parts, " ") .. " town=" .. tostring(nameOfTown(building:getTown())))
-    dbg("fix: [" .. tag .. "] build: " .. util.buildInfo(building))
-    dbg("fix: [" .. tag .. "] where: " .. util.townNames(building))
+    dbg("fix: [" .. tag .. "] build: " .. describe.buildInfo(building))
+    dbg("fix: [" .. tag .. "] where: " .. describe.townNames(building))
 end
 
 -- TaskType numbers (KenshiLib Enums.h): BUILD is the order a right-click on a building site gives, JOB_BUILDER is the
@@ -140,7 +138,7 @@ local function assignBuilders(buildings)
     end
     local ok, err = pcall(function()
         local characters = getGameWorld().player:getAllPlayerCharacters()
-        local sitePos = util.posOf(buildings[1])
+        local sitePos = describe.posOf(buildings[1])
         local assigned = 0
         for index = 1, math.min(#characters, 40) do
             local character = characters[index]
@@ -159,7 +157,7 @@ local function assignBuilders(buildings)
                 if not isBuilder then
                     return "no Engineer job"
                 end
-                local distance = util.distBetween(util.posOf(character), sitePos)
+                local distance = util.distBetween(describe.posOf(character), sitePos)
                 if distance ~= nil and distance > config.BUILDER_RANGE then
                     return "too far (" .. string.format("%.0f", distance) .. ")"
                 end
@@ -212,7 +210,7 @@ end
 -- Is this town within BUILDER_RANGE of any of these positions (its radius counts)? A town we cannot measure counts as in range.
 local function townInRange(town, positions)
     local okRange, inRange = pcall(function()
-        local centre = util.posOf(town)
+        local centre = describe.posOf(town)
         local okRadius, radius = pcall(function()
             return town:getRadius()
         end)
@@ -232,12 +230,7 @@ end
 -- looked into, so the cost stays small however big the base is.
 local function unfinishedPlayerBuildings(positions)
     local sites = {}
-    local shared = Events.TownBuilder_events
-    local towns = type(shared) == "table" and shared.playerTowns or nil
-    if type(towns) ~= "table" then
-        return sites
-    end
-    for name, town in pairs(towns) do
+    for name, town in pairs(towns.learned()) do
         if type(town) ~= "boolean" and name ~= "Your Outpost" and townInRange(town, positions) then
             pcall(function()
                 for building in pairs(town.buildingsManager.buildingEntities) do
@@ -269,13 +262,13 @@ local function wakeEngineers(sites, reason)
             if not isEngineer(character) then
                 return
             end
-            local here = util.posOf(character)
+            local here = describe.posOf(character)
             local who = handleText(character:getHandle())
             local fresh = {}
             for _, site in ipairs(sites) do
                 local key = who .. "|" .. handleText(site:getHandle())
                 if not woken[key] then
-                    local distance = util.distBetween(here, util.posOf(site))
+                    local distance = util.distBetween(here, describe.posOf(site))
                     if distance ~= nil and distance <= config.BUILDER_RANGE then
                         woken[key] = true
                         fresh[#fresh + 1] = nameOf(site) .. " (" .. string.format("%.0f", distance) .. " away)"
@@ -325,7 +318,7 @@ local function keepEngineersBusy()
         for index = 1, math.min(#characters, 60) do
             pcall(function()
                 if isEngineer(characters[index]) then
-                    positions[#positions + 1] = util.posOf(characters[index])
+                    positions[#positions + 1] = describe.posOf(characters[index])
                 end
             end)
         end
@@ -504,7 +497,7 @@ local function fixBatch(buildings)
         return
     end
     local outpostName = nameOfTown(outpost)
-    local placedDistance = state.distanceToPlacement(util.posOf(first))
+    local placedDistance = state.distanceToPlacement(describe.posOf(first))
     local verified = placedDistance ~= nil and placedDistance <= 60
     dbg(
         "fix: candidate outpost '" .. tostring(outpostName) .. "' buildings=" .. #buildings .. " placed-distance="
@@ -623,8 +616,8 @@ on("Building::_NV_onBuildingLoaded", function(self)
     end
     local ok, err = pcall(function()
         dbg("building loaded: " .. tostring(self:getName()) .. " town: " .. townInfo(self:getTown()))
-        if config.FIX_OUTPOST and (util.now() - state.townBornAt) < 8 then
-            local distance = state.distanceToPlacement(util.posOf(self))
+        if (util.now() - state.townBornAt) < 8 and placing.ask("join") then
+            local distance = state.distanceToPlacement(describe.posOf(self))
             if distance == nil or distance > 60 then
                 dbg("ignoring loaded building " .. tostring(self:getName()) .. ": "
                     .. (distance and string.format("%.0f", distance) or "unknown") .. " units from where we placed")

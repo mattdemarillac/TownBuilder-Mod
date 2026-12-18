@@ -8,7 +8,7 @@ namespace TownBuilderMeitou;
 
 /// <summary>
 /// The Meitou half of the bailiff: facts for the Lua, and the Lua's answers applied. It decides nothing (ARCHITECTURE.md): every rule lives in
-/// scripts/townbuilder/meitou_events.lua. Each half second (serial step) it publishes an immutable <see cref="BailiffSnapshot"/> for the Lua,
+/// scripts/townbuilder/domain/ (events.lua and events/bailiff.lua). Each half second (serial step) it publishes an immutable <see cref="BailiffSnapshot"/> for the Lua,
 /// which runs on the UI frame and may not read the live world, and applies the actions the Lua queued since. The queued actions are applied in
 /// the tick that finds them, like the Lua host's own actions (they are not recorded commands).
 /// </summary>

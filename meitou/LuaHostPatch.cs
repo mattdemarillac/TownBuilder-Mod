@@ -37,11 +37,7 @@ static class LuaInstallPatch
 /// <summary>
 /// One town as the Lua sees it.
 /// </summary>
-readonly record struct TownFact(string Name, double Radius, double Distance, bool PlayerOwned, bool Nest, string Faction)
-{
-    /// <summary>A town the player does not own and that is not a nest: a fact; what to do about it is the Lua's to say.</summary>
-    public bool Foreign => !Nest && !PlayerOwned;
-}
+readonly record struct TownFact(string Name, double Radius, double Distance, bool PlayerOwned, bool Nest, string Faction);
 
 /// <summary>
 /// Fires the events TownBuilder's shared Lua listens for, as the native plugin does, and collects the answers it gives through the exposed functions.
@@ -62,17 +58,6 @@ static class LuaBridge
 
         synced = true;
         TownBuilderMod.PushSettings();
-    }
-
-    /// <summary>Whether any of the towns is one the player neither owns nor is a nest.</summary>
-    internal static bool AnyForeign(IReadOnlyList<TownFact> towns)
-    {
-        foreach (var town in towns)
-        {
-            if (town.Foreign) return true;
-        }
-
-        return false;
     }
 
     internal static DynValue Answer(string key, bool value)

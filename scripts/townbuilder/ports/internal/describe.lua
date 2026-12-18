@@ -1,17 +1,12 @@
 -- Copyright (C) 2026 Matthew de Marillac. GPL-3.0-or-later, see LICENSE.
 
--- Small helpers: time, positions, and readable descriptions of towns and buildings.
+-- Port internals (KenshiLua): positions and readable descriptions of KenshiLua objects (towns, previews, buildings), for the ports and their logs.
 -- Every probe of the game API is wrapped in pcall, so a missing member logs "?" instead of failing.
 
-local util = {}
-
-function util.now()
-    local ok, clock = pcall(os.clock)
-    return ok and clock or 0
-end
+local describe = {}
 
 -- Plain {x,y,z} copy of an object's position, or nil.
-function util.posOf(obj)
+function describe.posOf(obj)
     local ok, pos = pcall(function()
         local vec = obj:getPosition()
         return { x = vec.x, y = vec.y, z = vec.z }
@@ -22,15 +17,7 @@ function util.posOf(obj)
     return nil
 end
 
-function util.distBetween(from, to)
-    if not from or not to then
-        return nil
-    end
-    local dx, dz = from.x - to.x, from.z - to.z
-    return math.sqrt(dx * dx + dz * dz)
-end
-
-function util.nameOfTown(town)
+function describe.nameOfTown(town)
     local ok, name = pcall(function()
         return town:getName()
     end)
@@ -38,7 +25,7 @@ function util.nameOfTown(town)
 end
 
 -- One-line summary of a PreviewBuilding's placement flags.
-function util.flags(preview)
+function describe.flags(preview)
     local ok, summary = pcall(function()
         return string.format(
             "inTown=%s coll=%s chars=%s floor=%s indoors=%s slope=%s nodes=%s blocked=%s ground=%s",
@@ -51,7 +38,7 @@ function util.flags(preview)
 end
 
 -- One-line summary of a town.
-function util.townInfo(town)
+function describe.townInfo(town)
     if town == nil then
         return "nil"
     end
@@ -96,13 +83,13 @@ end
 
 -- Every way the game can name the town a building belongs to. For a moved building these may disagree:
 -- getTown() is the pointer we changed, getCurrentTownLocation() is where the game thinks it physically is.
-function util.townNames(building)
+function describe.townNames(building)
     local parts = {}
     for _, method in ipairs({ "getTown", "getRealTown", "getCurrentTownLocation" }) do
         local ok, town = pcall(function()
             return building[method](building)
         end)
-        parts[#parts + 1] = method .. "=" .. (ok and tostring(util.nameOfTown(town)) or "?")
+        parts[#parts + 1] = method .. "=" .. (ok and tostring(describe.nameOfTown(town)) or "?")
     end
     local okHandle, handle = pcall(function()
         return building:getTownHandle()
@@ -118,7 +105,7 @@ function util.townNames(building)
 end
 
 -- Readable construction state of a building.
-function util.buildInfo(building)
+function describe.buildInfo(building)
     local okState, buildState = pcall(function()
         return building:getBuildState()
     end)
@@ -148,4 +135,4 @@ function util.buildInfo(building)
     return table.concat(parts, " ")
 end
 
-return util
+return describe
