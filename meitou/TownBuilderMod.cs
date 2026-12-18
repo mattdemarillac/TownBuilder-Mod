@@ -1,5 +1,6 @@
 using System.Numerics;
 using HarmonyLib;
+using MoonSharp.Interpreter;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Gameplay.Construction;
 using Meitou.Modding;
@@ -29,8 +30,7 @@ public sealed class TownBuilderMod : IMod, IModDataPhase
         context = modContext;
         var group = modContext.AddSettings(Settings);
         group.Changed += _ => PushSettings();
-        // (the id is the one the first release used: kept so saves and logs stay comparable)
-        modContext.AddSystem("townbuilder_bailiff", _ => new HostSystem(), SystemAnchor.End);
+        modContext.AddSystem("townbuilder_bailiff", _ => new BailiffSystem(), SystemAnchor.End);
         modContext.Harmony.PatchAll(typeof(TownBuilderMod).Assembly);
         modContext.Log("TownBuilder: building inside towns enabled");
     }
@@ -40,11 +40,11 @@ public sealed class TownBuilderMod : IMod, IModDataPhase
     /// </summary>
     internal static void PushSettings()
     {
-        HostPort.Setting("CLICK_PLACEMENT", Settings.ClickPlacement);
-        HostPort.Setting("FIX_OUTPOST", Settings.JoinTown);
-        HostPort.Setting("BAILIFF", Settings.TaxVisits);
-        HostPort.Setting("FOOD_RUNS", Settings.FoodRuns);
-        HostPort.Setting("DEV_MODE", Settings.DeveloperMode);
+        LuaBridge.Push("CLICK_PLACEMENT", Settings.ClickPlacement);
+        LuaBridge.Push("FIX_OUTPOST", Settings.JoinTown);
+        LuaBridge.Push("BAILIFF", Settings.TaxVisits);
+        LuaBridge.Push("FOOD_RUNS", Settings.FoodRuns);
+        LuaBridge.Push("DEV_MODE", Settings.DeveloperMode);
     }
 
     /// <summary>
@@ -114,10 +114,11 @@ static class TownBlockPatch
     static void Postfix(Vector2 at, IReadOnlyList<PlacementTown> towns, string playerFactionId, ref PlacementFailure __result)
     {
         if (__result != PlacementFailure.TooCloseToTown) return;
-        // the game says "too close to a town": whether a click may place anyway is the Lua's to say (the question the native plugin asks too);
+        // the game says "too close to a town": whether a click may place anyway is the Lua's to say (the same event the native plugin fires);
         // no Lua, no lift
         var around = TownBuilderMod.TownsHolding(at, towns, playerFactionId);
-        if (!HostPort.Yes(HostPort.Ask("placement", around))) return;
+        if (!LuaBridge.AnyForeign(around)) return;
+        if (!LuaBridge.Ask("TownBuilder_PlacementCandidate", "allow", around, DynValue.Nil, false, true, false)) return;
 
         __result = PlacementFailure.None;
         TownBuilderMod.LogThrottled($"town block lifted at {at.X:0},{at.Y:0}");

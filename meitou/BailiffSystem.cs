@@ -7,23 +7,23 @@ using Meitou.Simulation.Population;
 namespace TownBuilderMeitou;
 
 /// <summary>
-/// The world side of the host port (<see cref="HostPort"/>): facts for the Lua, and the Lua's commands applied. It decides nothing
-/// (ARCHITECTURE.md). Each half second (serial step) it publishes an immutable <see cref="HostSnapshot"/> for the Lua, which runs on the UI
-/// frame and may not read the live world, and applies the actions the Lua queued since. The queued actions are applied in the tick that finds
-/// them, like the Lua host's own actions (they are not recorded commands).
+/// The Meitou half of the bailiff: facts for the Lua, and the Lua's answers applied. It decides nothing (ARCHITECTURE.md): every rule lives in
+/// scripts/townbuilder/meitou_events.lua. Each half second (serial step) it publishes an immutable <see cref="BailiffSnapshot"/> for the Lua,
+/// which runs on the UI frame and may not read the live world, and applies the actions the Lua queued since. The queued actions are applied in
+/// the tick that finds them, like the Lua host's own actions (they are not recorded commands).
 /// </summary>
-public sealed class HostSystem : ITickSystem
+public sealed class BailiffSystem : ITickSystem
 {
     const int PeriodTicks = 15;
-
-    /// <summary>The live world and population, for the developer probe's reflection bridge only (Reflect.cs).</summary>
-    internal static volatile World? LiveWorld;
-    internal static volatile PopulationSystem? LivePopulation;
 
     /// <summary>
     /// What the Lua reads: the last snapshot, replaced whole.
     /// </summary>
-    internal static volatile HostSnapshot Current = HostSnapshot.Empty;
+    /// <summary>The live world and population, for the developer probe's reflection bridge only (Reflect.cs).</summary>
+    internal static volatile World? LiveWorld;
+    internal static volatile PopulationSystem? LivePopulation;
+
+    internal static volatile BailiffSnapshot Current = BailiffSnapshot.Empty;
 
     /// <summary>
     /// What the Lua asked for, applied in the next serial step.
@@ -35,7 +35,7 @@ public sealed class HostSystem : ITickSystem
     internal static void Enqueue(Action<World, PopulationSystem> action) => Actions.Enqueue(action);
 
     /// <summary>
-    /// The string ids of the dialogue lines whose effects have run since the last frame (the port's "lineSaid" event).
+    /// The string ids of the dialogue lines whose effects have run since the Lua last asked (the native build's Dialogue::_doActions event).
     /// </summary>
     internal static readonly ConcurrentQueue<string> SaidLines = new();
 
@@ -53,7 +53,7 @@ public sealed class HostSystem : ITickSystem
             }
             catch (Exception e)
             {
-                TownBuilderMod.Log("host action failed: " + e.Message);
+                TownBuilderMod.Log("bailiff action failed: " + e.Message);
             }
         }
 
@@ -66,11 +66,11 @@ public sealed class HostSystem : ITickSystem
         }
         catch (Exception e)
         {
-            TownBuilderMod.LogThrottled("host snapshot failed: " + e.Message);
+            TownBuilderMod.LogThrottled("bailiff snapshot failed: " + e.Message);
         }
     }
 
-    static HostSnapshot Publish(World world, PopulationSystem population)
+    static BailiffSnapshot Publish(World world, PopulationSystem population)
     {
         var data = population.Data;
         int player = world.Player.Faction;
@@ -78,7 +78,7 @@ public sealed class HostSystem : ITickSystem
 
         // the player's characters (their places) and everyone else with a place, once
         List<Vector2> mine = [];
-        List<HostPerson> players = [];
+        List<BailiffPerson> players = [];
         var people = new List<(Vector2 At, int Faction, string Race, string RaceName)>();
         var next = table.Next;
         for (int slot = 0; slot < table.HighWater && slot < next.Length; slot++)
@@ -89,7 +89,7 @@ public sealed class HostSystem : ITickSystem
             if (cold.IsPlayer || player >= 0 && cold.Faction == player)
             {
                 mine.Add(at);
-                players.Add(new HostPerson(at.X, at.Y, cold.Faction, false, "", ""));
+                players.Add(new BailiffPerson(at.X, at.Y, cold.Faction, false, "", ""));
                 continue;
             }
 
@@ -99,8 +99,8 @@ public sealed class HostSystem : ITickSystem
         }
 
         // NPC towns the player has a building in
-        List<HostTown> towns = [];
-        HashSet<HostPerson> near = [];
+        List<BailiffTown> towns = [];
+        HashSet<BailiffPerson> near = [];
         foreach (var site in data.Sites)
         {
             var town = site.Town;
@@ -134,49 +134,49 @@ public sealed class HostSystem : ITickSystem
             }
 
             var top = races.OrderByDescending(r => r.Value.Count).ThenBy(r => r.Key, StringComparer.Ordinal).FirstOrDefault();
-            towns.Add(new HostTown(town.Name, site.Index, owner, owner >= 0 ? data.Factions[owner].Name : "", buildings, nearest, count,
+            towns.Add(new BailiffTown(town.Name, site.Index, owner, owner >= 0 ? data.Factions[owner].Name : "", buildings, nearest, count,
                 top.Key ?? "", top.Key is null ? "" : top.Value.Name, centre.X, centre.Y, radius, records));
             foreach (var p in people)
             {
                 if (Vector2.Distance(p.At, centre) > radius + 300) continue;
-                near.Add(new HostPerson(p.At.X, p.At.Y, p.Faction, player >= 0 && data.Relations.IsHostile(p.Faction, player), p.Race, p.RaceName));
+                near.Add(new BailiffPerson(p.At.X, p.At.Y, p.Faction, player >= 0 && data.Relations.IsHostile(p.Faction, player), p.Race, p.RaceName));
             }
         }
 
-        List<HostCampaign> campaigns = [];
-        List<HostRequest> requests = [];
+        List<BailiffCampaign> campaigns = [];
+        List<BailiffRequest> requests = [];
         foreach (var war in population.Wars)
         {
             foreach (var active in war.Actives)
             {
-                campaigns.Add(new HostCampaign(active.Id, active.CampaignId, war.Faction, active.Target.Site, active.Phase,
+                campaigns.Add(new BailiffCampaign(active.Id, active.CampaignId, war.Faction, active.Target.Site, active.Phase,
                     population.CampaignOf(active.CampaignId)?.DisplayName ?? ""));
             }
 
             foreach (var request in war.Requests)
             {
-                requests.Add(new HostRequest(request.CampaignId, war.Faction, request.Target.Site, (request.Due - world.GameHours) / 24,
+                requests.Add(new BailiffRequest(request.CampaignId, war.Faction, request.Target.Site, (request.Due - world.GameHours) / 24,
                     population.CampaignOf(request.CampaignId)?.DisplayName ?? ""));
             }
         }
 
-        return new HostSnapshot(world.GameHours / 24, world.Player.Money, player, player >= 0 ? data.Factions[player].Name : "", towns, [.. near],
+        return new BailiffSnapshot(world.GameHours / 24, world.Player.Money, player, player >= 0 ? data.Factions[player].Name : "", towns, [.. near],
             players, campaigns, requests, [.. data.Factions.Select(f => f.Name)]);
     }
 }
 
-internal sealed record HostTown(string Name, int Site, int Faction, string FactionName, int Buildings, double NearestPlayer, int Count,
+internal sealed record BailiffTown(string Name, int Site, int Faction, string FactionName, int Buildings, double NearestPlayer, int Count,
     string TopRace, string TopRaceName, double X, double Z, double Radius, IReadOnlyList<string> Records);
 
-internal sealed record HostPerson(double X, double Z, int Faction, bool Hostile, string Race, string RaceName);
+internal sealed record BailiffPerson(double X, double Z, int Faction, bool Hostile, string Race, string RaceName);
 
-internal sealed record HostCampaign(int Id, string CampaignId, int Faction, int Site, int Phase, string DisplayName);
+internal sealed record BailiffCampaign(int Id, string CampaignId, int Faction, int Site, int Phase, string DisplayName);
 
-internal sealed record HostRequest(string CampaignId, int Faction, int Site, double DaysLeft, string DisplayName);
+internal sealed record BailiffRequest(string CampaignId, int Faction, int Site, double DaysLeft, string DisplayName);
 
-internal sealed record HostSnapshot(double Days, long Money, int PlayerFactionIndex, string PlayerFaction, IReadOnlyList<HostTown> Towns,
-    IReadOnlyList<HostPerson> People, IReadOnlyList<HostPerson> Players, IReadOnlyList<HostCampaign> Campaigns,
-    IReadOnlyList<HostRequest> Requests, IReadOnlyList<string> FactionNames)
+internal sealed record BailiffSnapshot(double Days, long Money, int PlayerFactionIndex, string PlayerFaction, IReadOnlyList<BailiffTown> Towns,
+    IReadOnlyList<BailiffPerson> People, IReadOnlyList<BailiffPerson> Players, IReadOnlyList<BailiffCampaign> Campaigns,
+    IReadOnlyList<BailiffRequest> Requests, IReadOnlyList<string> FactionNames)
 {
-    internal static readonly HostSnapshot Empty = new(0, 0, -1, "", [], [], [], [], [], []);
+    internal static readonly BailiffSnapshot Empty = new(0, 0, -1, "", [], [], [], [], [], []);
 }

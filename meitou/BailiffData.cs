@@ -45,7 +45,7 @@ internal static class BailiffData
 
     /// <summary>
     /// What the bailiff file asks of the shared Lua before the game's Lua host exists: <c>require</c> of the mod's own modules (texts.lua and
-    /// its language files), and the two port functions texts.lua reaches through host.lua for the language.
+    /// its language files) and the language read (<see cref="LanguageAdapter"/>).
     /// </summary>
     static void Shared(Script script, string scriptsFolder)
     {
@@ -61,10 +61,7 @@ internal static class BailiffData
             var result = script.DoString(System.IO.File.ReadAllText(path), null, name);
             return loaded[name] = result.IsNil() ? DynValue.True : result;
         });
-        var port = new Table(script);
-        port["host"] = DynValue.NewCallback((_, _) => DynValue.NewString("meitou"));
-        port["language"] = DynValue.NewCallback((_, _) => DynValue.NewString(HostPort.Language));
-        script.Globals["townbuilder"] = port;
+        LanguageAdapter.Install(script);
     }
 
     /// <summary>

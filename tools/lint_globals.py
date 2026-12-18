@@ -13,8 +13,9 @@ rawequal rawget rawset require select setmetatable tonumber tostring type unpack
 package coroutine jit bit module arg newproxy setfenv getfenv""".split())
 # only read inside pcall'd probes in log.lua; not provided by every KenshiLua build
 OPTIONAL = set("RE_Kenshi RE_KENSHI_VERSION RE_KenshiVersion BinaryVersion_KenshiPlatform".split())
-# provided only by the Meitou build (meitou/HostPort.cs); host.lua checks it is a table before picking the Meitou adapter
+# provided only by the Meitou build (meitou/LuaHostPatch.cs); init/townbuilder.lua checks `townbuilder ~= nil` first
 OPTIONAL.add("townbuilder")
+OPTIONAL.add("TownBuilder_setJoin")  # only the Meitou C# mod exposes it (meitou/LuaHostPatch.cs); the Lua checks type() first
 
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 dll = os.environ.get("KENSHILUA_DLL") or os.path.expanduser(
@@ -43,15 +44,5 @@ for name, where in sorted(reads.items()):
         continue
     bad += 1
     print("unknown global %-30s %s" % (name, ", ".join(sorted(where))))
-# The hexagonal boundary (ARCHITECTURE.md): the core reaches the game only through the port (townbuilder/host.lua). A core file is any
-# script outside scripts/townbuilder/adapters/, the entry point and host.lua (which picks the adapter); it may read the standard library, its own globals and Events (the
-# shared table both hosts provide, used only to keep state across a hot reload), nothing that belongs to a game.
-core_ok = STD | {"Events"}
-for name, where in sorted(reads.items()):
-    core = sorted(w for w in where if "/adapters/" not in w.replace(os.sep, "/")
-                  and w.replace(os.sep, "/") not in ("scripts/init/townbuilder.lua", "scripts/townbuilder/host.lua"))
-    if core and name not in core_ok and name not in defined:
-        bad += 1
-        print("core reads game global %-22s %s (go through the host port)" % (name, ", ".join(core)))
-print("globals: %d read, %d unknown or across the port" % (len(reads), bad))
+print("globals: %d read, %d unknown" % (len(reads), bad))
 sys.exit(1 if bad else 0)

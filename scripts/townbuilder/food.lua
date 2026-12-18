@@ -2,43 +2,41 @@
 
 -- Food runs in towns you build in. The game gives your people no "Getting food" errand (fetching food from a barrel or store) in a town of
 -- another faction unless you own a house there, so characters in your base in such a town starve beside a full barrel. The towns where you
--- have buildings count as yours for that one rule: this module says which towns, the host applies it (host.setFoodTowns). A host that
--- cannot (the original game has no such hook) leaves it out.
+-- have buildings count as yours for that one rule: this module says which towns, the host applies it. MeitouClient only (the host answers
+-- through townbuilder.setFoodTowns); the original game has no such hook.
 
 local config = require("townbuilder.config")
 local log = require("townbuilder.log")
-local host = require("townbuilder.host")
-host.module("food")
+log.module("food")
 local util = require("townbuilder.util")
 
-if type(host.setFoodTowns) ~= "function" then
+if type(townbuilder) ~= "table" or type(townbuilder.setFoodTowns) ~= "function" then
     return {}
 end
 
 local lastTell, lastSites = -100, ""
 
-host.on("tick", function()
+log.on("MainBarGUI::_NV_update", function()
     local now = util.now()
     if now - lastTell < 5 then
         return nil
     end
     lastTell = now
-    local ids = {}
+    local sites = {}
     if config.FOOD_RUNS then
-        local ok, towns = pcall(host.playerTowns)
-        if ok and type(towns) == "table" then
-            for _, town in ipairs(towns) do
-                ids[#ids + 1] = town.id
+        pcall(function()
+            for _, town in ipairs(getSharedKing().townList:getAllTowns()) do
+                if town.playerHasBuildingsInThisTown and town._site then
+                    sites[#sites + 1] = town._site
+                end
             end
-        end
+        end)
     end
-    host.setFoodTowns(ids)
-    local names = {}
-    for _, id in ipairs(ids) do names[#names + 1] = tostring(id) end
-    local key = table.concat(names, ",")
+    townbuilder.setFoodTowns(sites)
+    local key = table.concat(sites, ",")
     if key ~= lastSites then
         lastSites = key
-        log.dbg("food runs allowed in towns: " .. (key == "" and "none" or key))
+        log.dbg("food runs allowed in town sites: " .. (key == "" and "none" or key))
     end
     return nil
 end)

@@ -5,7 +5,8 @@
 -- To translate: copy lang/en.lua to lang/<code>.lua (the game's code: ru_RU, de_DE, zh_CN ...) and translate the values; leave the keys.
 -- A text that is missing in a language shows in English. {1}, {2} stand for names and numbers the mod fills in: keep them.
 --
--- The language is the game's own (host.language: the original game's settings.cfg, MeitouClient's setting).
+-- The language is the `language=` line of the game's settings.cfg: the game writes it at every start. Under Meitou the C# mod answers
+-- the read of that file (the Lua is the same on both games).
 
 local texts = {}
 
@@ -21,15 +22,23 @@ local function candidates(code)
     return list
 end
 
--- The game's language, from the host (the original game: settings.cfg; MeitouClient: its own setting).
 local function readLanguage()
-    local ok, code = pcall(function()
-        return require("townbuilder.host").language()
+    local code
+    pcall(function()
+        local file = io.open("settings.cfg", "r")
+        if file == nil then
+            return
+        end
+        for line in file:lines() do
+            local value = line:match("^%s*language%s*=%s*([%w_%-]+)")
+            if value ~= nil then
+                code = value
+                break
+            end
+        end
+        file:close()
     end)
-    if ok and type(code) == "string" and code ~= "" then
-        return code
-    end
-    return nil
+    return code
 end
 
 local language = readLanguage() or "en_GB"

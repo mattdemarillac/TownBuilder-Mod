@@ -1,28 +1,28 @@
 -- Copyright (C) 2026 Matthew de Marillac. GPL-3.0-or-later, see LICENSE.
 
--- On-screen messages while placing: a one-time tip and a "you are in <town>" notice. What is being placed, and where, comes from the
--- host (host.placing); this decides what to say and when.
+-- On-screen messages while placing: a one-time tip and a "you are in <town>" notice.
+-- Reads only plain text stored by placement.lua, never the preview object itself.
 
 local config = require("townbuilder.config")
 local log = require("townbuilder.log")
-local host = require("townbuilder.host")
-host.module("notices")
+log.module("notices")
 local util = require("townbuilder.util")
 local texts = require("townbuilder.texts")
+local state = require("townbuilder.state")
 
 local notice = { town = nil, at = -100 }
 -- the tip shows once per build-mode session
 local hintShown, lastActive = false, -100
 
-host.on("tick", function()
+log.on("MainBarGUI::_NV_update", function(self)
     -- the tips talk about clicking to place inside a town: only true while click placement is on
     if not config.SHOW_TOWN_NOTICE or not config.CLICK_PLACEMENT then
         return
     end
-    log.traceFirst("tick", "hook: tick fired (notice handler)", 2)
+    log.traceFirst("tick", "hook: MainBarGUI update fired (notice handler)", 2)
     local now = util.now()
-    local placing = host.placing()
-    if placing == nil then
+    -- no live preview: not placing (or just confirmed)
+    if (now - state.hoverAt) > 0.3 then
         notice.town = nil
         -- left build mode: the tip shows again next time
         if (now - lastActive) > 5 then
@@ -37,7 +37,7 @@ host.on("tick", function()
         -- hold the town notice back for a moment so the tip is readable
         notice.at = util.now()
     end
-    local name = placing.town
+    local name = state.hoverName
     if name ~= nil and (util.now() - notice.at) > 3 and (name ~= notice.town or (util.now() - notice.at) > 6) then
         log.notify(texts.t("notice.inTown", name))
         notice.at = util.now()
@@ -47,5 +47,3 @@ host.on("tick", function()
         notice.town = nil
     end
 end)
-
-return {}

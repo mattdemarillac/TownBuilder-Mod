@@ -7,18 +7,18 @@
 
 local config = require("townbuilder.config")
 local log = require("townbuilder.log")
-local host = require("townbuilder.host")
-host.module("probe")
+log.module("probe")
 local util = require("townbuilder.util")
 
 local PROBE, OUT = "TownBuilder_probe.lua", "TownBuilder_probe_out.log"
 local lastCheck = 0
 
--- A host whose Lua cannot write or rename files (MeitouClient) does those two things itself (host.takeProbe / host.appendProbeOut);
--- otherwise plain io does.
+-- Under Meitou the Lua cannot write or rename files: the C# adapter does those two things (townbuilder.takeProbe /
+-- townbuilder.appendProbeOut). Under RE_Kenshi plain io does.
+local host = type(townbuilder) == "table" and townbuilder or nil
 
 local function append(text)
-    if host.appendProbeOut then
+    if host and host.appendProbeOut then
         pcall(host.appendProbeOut, text)
         return
     end
@@ -33,7 +33,7 @@ end
 
 local function runProbe(mainBar)
     local source
-    if host.takeProbe then
+    if host and host.takeProbe then
         source = host.takeProbe() -- also marks it done
     else
         local file = io.open(PROBE, "r")
@@ -55,15 +55,11 @@ local function runProbe(mainBar)
     local modules = { config = config, log = log, util = util }
     modules.d = (type(Events) == "table" and Events.TownBuilder_debugger) or nil
     pcall(function() modules.events = (type(Events) == "table" and Events.TownBuilder_events) or require("townbuilder.events") end) -- the live copy: require may hand back a stale one after a hot reload
-    modules.host = host
-    if host.name == "kenshi" then
-        pcall(function() modules.records = require("townbuilder.adapters.kenshi.records") end)
-    end
-    -- dump(x, depth): the properties and fields of a backend object (MeitouClient: a handle from rt.world() etc.), nested `depth` levels;
-    -- only where the host can list an object's members (host.members)
+    pcall(function() modules.records = require("townbuilder.records") end)
+    -- dump(x, depth): the properties and fields of a backend object (MeitouClient: a handle from rt.world() etc.), nested `depth` levels
     local function dump(x, depth, indent)
         indent = indent or ""
-        if type(x) ~= "table" or not host.members then
+        if type(x) ~= "table" or not rt then
             append(indent .. tostring(x))
             return
         end
@@ -71,7 +67,7 @@ local function runProbe(mainBar)
         if (depth or 0) <= 0 then
             return
         end
-        for _, member in ipairs(host.members(x)) do
+        for _, member in ipairs(rt.members(x)) do
             if not member:find("(", 1, true) then
                 local name = member:match("^(%S+)")
                 local ok, value = pcall(function() return x[name] end)
@@ -88,7 +84,7 @@ local function runProbe(mainBar)
         dump = dump,
         tb = modules,
         d = modules.d, -- the debugger (debugger.lua)
-        mainBar = mainBar, -- what the host's tick passed along (the original game: the MainBarGUI; reach the map screen etc. through it)
+        mainBar = mainBar, -- the MainBarGUI the per-frame hook was called with (reach the map screen etc. through it)
         print = function(...)
             local parts = {}
             for index = 1, select("#", ...) do
@@ -98,7 +94,7 @@ local function runProbe(mainBar)
         end,
     }, { __index = _G })
     local chunk, err
-    if host.compile then -- a sandbox without load (MeitouClient)
+    if host and host.compile then -- MeitouClient: the sandbox has no load
         chunk, err = host.compile(source, env)
     elseif setfenv and loadstring then -- LuaJIT (Lua 5.1)
         chunk, err = loadstring(source, "probe")
@@ -125,7 +121,7 @@ end
 -- Registered always, but does nothing until Developer mode is on, so the F8 switch works without a restart.
 local hotReloadAsked = false
 
-host.on("tick", function(mainBar)
+log.on("MainBarGUI::_NV_update", function(mainBar)
     if not config.DEV_MODE then
         return nil
     end
@@ -137,9 +133,7 @@ host.on("tick", function(mainBar)
     if not hotReloadAsked then
         hotReloadAsked = true
         local ok, err = pcall(function()
-            if host.enableHotReload then
-                host.enableHotReload()
-            end
+            KenshiLua.enableHotReload()
         end)
         log.dbg("dev mode: hot reload requested ok=" .. tostring(ok) .. (ok and "" or (" err=" .. tostring(err)))
             .. "; probe watching " .. PROBE)

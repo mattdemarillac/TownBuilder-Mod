@@ -20,7 +20,7 @@ Buildings you own in a town can be dismantled again.
    notices a click that is refused only for that reason, asks the Lua side (`TownBuilder_PlacementCandidate`), and if
    allowed places the building itself. The Lua side records where (`TownBuilder_ForcedPlacement`).
 2. **Confirming.** One confirm creates one temporary "Your Outpost" holding every building you placed. Once they have
-   all loaded, `adapters/kenshi/outpost.lua` moves each building into the real town, hands the interiors to that town, and deletes the
+   all loaded, `fix.lua` moves each building into the real town, hands the interiors to that town, and deletes the
    outpost. If any building fails to move, the outpost is left alone. If there is no town to join (open land, or a
    camp that cannot hold buildings), the outpost is kept as normal and a message says so.
 3. **Dismantling.** Buildings you own in a town can be dismantled again (the game normally only allows it in outposts).
@@ -29,7 +29,7 @@ Buildings you own in a town can be dismantled again.
 
 `scripts/townbuilder/events.lua` starts game-native events (a campaign with its announcement and conversation) on real
 towns where you have buildings. Each event is one readable Lua file in `scripts/townbuilder/events/`; the game data
-(campaign, dialogue, conditions) is built from Lua tables at runtime by `adapters/kenshi/records.lua` (under MeitouClient, in its data phase by `meitou/BailiffData.cs` from the same file), so there is no `.mod` to maintain. Dialogue needs the native plugin: it exposes the game's own `DialogDataManager::_createData` to Lua (`TownBuilder_createDialogue`), because no Lua binding can build a dialogue object.
+(campaign, dialogue, conditions) is built from Lua tables at runtime by `records.lua`, so there is no `.mod` to maintain. Dialogue needs the native plugin: it exposes the game's own `DialogDataManager::_createData` to Lua (`TownBuilder_createDialogue`), because no Lua binding can build a dialogue object.
 Vanilla rolls never pick real towns, so vanilla towns are not raided.
 
 **Food runs** (MeitouClient, Settings > Mods: "Food runs in towns you build in", on by default): the game gives your people no errand to fetch food from a barrel or store in another faction's town unless you own a house there, so a base built inside such a town starves beside a full barrel. With this on, a town where you have buildings counts as yours for that one rule. Nothing else about the town changes.
@@ -110,7 +110,7 @@ It uses KenshiLib's own hooking, so it coexists with other plugins.
 | `Building::canDismantle` | allow dismantling your own buildings in towns |
 
 The plugin only reads and decides what must be fast; the rules live in `scripts/townbuilder/placement.lua`, reached
-through KenshiLua events and the Kenshi adapter (a C port of the KenshiLua SDK handshake, ABI v1). If the plugin cannot connect to KenshiLua or MyGUI it logs why to
+through KenshiLua events (a C port of the KenshiLua SDK handshake, ABI v1). If the plugin cannot connect to KenshiLua or MyGUI it logs why to
 `TownBuilder_native.log` in the Kenshi folder and does nothing risky. Set `CLICK_PLACEMENT = false` in `config.lua`
 to turn click placement off.
 `FORCE_PLACEMENT` (off by default, also an F8 switch) places the building on a click even when the game's own final check
@@ -135,7 +135,7 @@ It uses two Harmony patches:
 | `PlacementRules.TownBlock` | lifts "Can't build too close to another town." when the ghost stands inside the radius of a town the player does not own (build mode and the simulation's confirm step both call it) |
 | `ConstructionSystem.TownFor` | a site placed inside a real town joins that town instead of founding a "Your Outpost" |
 
-Meitou's built-in KenshiLua host runs `scripts/init/townbuilder.lua` too, the same core as on the original game. The core reaches the game only through its port (`scripts/townbuilder/host.lua`); under Meitou that is `adapters/meitou.lua` over the functions the C# mod exposes in the `townbuilder` table (`meitou/HostPort.cs`): facts from a snapshot of the world, commands applied in the simulation step, and the questions (may a click place here, should a site join the town) asked through `TownBuilder_ask`. Without the Lua the mod does nothing (vanilla rules). The C# only exposes facts and applies the answers; the Settings > Mods switches feed the core's config. See ARCHITECTURE.md.
+Meitou's built-in KenshiLua host runs `scripts/init/townbuilder.lua` too: it sees the `townbuilder` table the C# mod exposes and loads `scripts/townbuilder/meitou.lua`, which answers the C# questions (may a click place here, should a site join the town) from the towns the C# reports (`townbuilder.townsAt`) and the same `config.lua`. Without the Lua the mod does nothing (vanilla rules). The C# only exposes facts and applies the answers; the Settings > Mods switches feed Lua's config.
 Dismantling, builder checks and the on-screen tips are not part of the port.
 
 Build (needs the .NET 11 SDK; it compiles against the `Meitou.References` NuGet package):
@@ -148,11 +148,11 @@ cp bin/Release/net11.0/TownBuilderMeitou.dll ..
 
 Install: subscribe on the Workshop (or copy the folder into Kenshi's `mods/`) and enable `TownBuilder` in the Meitou launcher.
 The mod logs `town block lifted at ...` and `site ... joins the town, no outpost` to Meitou's `log.txt` when it acts.
-`meitou/tests/Program.cs` is a small check of the `TownBlock` patch; it has to run against the game's own assemblies. `meitou/tests/port` runs the mod's Lua in Meitou's real Lua sandbox through the C# port (`dotnet run -c Release` there, after building the mod; it copies the game's assemblies from `~/.local/share/Meitou/versions/0.27.0`, or `-p:MeitouGame=<folder>`).
+`meitou/tests/Program.cs` is a small check of the `TownBlock` patch; it has to run against the game's own assemblies.
 
 ## Translating
 
-Every text the player reads is in `scripts/townbuilder/lang/en.lua`. Translations ship for the languages Kenshi itself ships: `de_DE`, `es_ES`, `fr_FR`, `ja_JP`, `ko_KR`, `pt_BR`, `ru_RU` and `zh_CN`. They are first translations that no native speaker has reviewed, so corrections are welcome (a pull request on the file for your language is enough). To translate, copy it to `lang/<code>.lua` (the game's language code, for example `ru_RU`, `de_DE`, `zh_CN`) and translate the values; keep the keys and the `{1}`, `{2}` placeholders. A language file may be named by the full code or by the language alone (`de.lua` serves `de_DE` and `de_AT`). A text missing from a language shows in English. The language is the game's own: the `language=` line of `settings.cfg` on the original game, MeitouClient's language setting there (both through the port's `host.language()`). The names of the mod's records (the campaign, squad and captain) are not translated, since the event recognises its campaign by name. MeitouClient's menu labels are separate: they are set in the C# mod.
+Every text the player reads is in `scripts/townbuilder/lang/en.lua`. Translations ship for the languages Kenshi itself ships: `de_DE`, `es_ES`, `fr_FR`, `ja_JP`, `ko_KR`, `pt_BR`, `ru_RU` and `zh_CN`. They are first translations that no native speaker has reviewed, so corrections are welcome (a pull request on the file for your language is enough). To translate, copy it to `lang/<code>.lua` (the game's language code, for example `ru_RU`, `de_DE`, `zh_CN`) and translate the values; keep the keys and the `{1}`, `{2}` placeholders. A language file may be named by the full code or by the language alone (`de.lua` serves `de_DE` and `de_AT`). A text missing from a language shows in English. The language is the `language=` line of the game's `settings.cfg`, on both games (under MeitouClient the C# mod answers that read with the game's language). The names of the mod's records (the campaign, squad and captain) are not translated, since the event recognises its campaign by name. MeitouClient's menu labels are separate: they are set in the C# mod.
 
 ## Settings file and menu key
 
@@ -174,31 +174,28 @@ NOT found`). Please send that file with `TownBuilder_trace.log`.
 
 ## Code layout
 
-`scripts/init/townbuilder.lua` is only the entry point. The code is hexagonal (ports and adapters, see `ARCHITECTURE.md`): the core
-in `scripts/townbuilder/` decides everything and reaches the game only through the port `host.lua`; an adapter implements the port
-for each game.
+`scripts/init/townbuilder.lua` is only the entry point. The logic is split into modules in `scripts/townbuilder/`
+(loaded with `require`):
 
 | Module | Purpose |
 |---|---|
 | `config.lua` | settings (flip a flag here) |
-| `log.lua` | trace file, log, on-screen messages |
-| `util.lua` | time and distance helpers |
-| `host.lua` | the port: the contract the core codes against, and the choice of adapter |
-| `placement.lua` | the placement rules: click placement inside towns, a site inside a town joins it |
+| `log.lua` | trace file, KenshiLua log, on-screen messages, crash-guarded hook registration |
+| `util.lua` | helpers for times, positions and readable descriptions |
+| `state.lua` | state shared between modules |
+| `placement.lua` | build-mode hooks and the events from the native plugin |
 | `texts.lua`, `lang/` | every text the player reads (`lang/en.lua`) and the language lookup; see Translating |
 | `notices.lua` | the placement tip and "you are in <town>" messages |
+| `fix.lua` | the outpost fix: move the building to the real town, tell nearby Engineers to look for work again, once per unfinished building (`engineers` log lines), delete the outpost, log which game condition stops a builder (`builder-check` lines) |
+| `ownership.lua` | quiet ownership / import logging |
 | `events.lua`, `events/` | event framework and the events (the bailiff) |
-| `food.lua` | which towns count for the game's food-run rule (MeitouClient) |
-| `probe.lua` | the developer probe file (Developer mode) |
-| `adapters/hooks.lua` | crash-guarded hook registration with hot-reload bookkeeping, for the adapters |
-| `adapters/kenshi.lua`, `adapters/kenshi/` | the original game: `placement.lua` (build-mode hooks, the native plugin's events), `outpost.lua` (the outpost fix: move the building to the real town, tell nearby Engineers to look for work again, once per unfinished building (`engineers` log lines), delete the outpost, log which game condition stops a builder (`builder-check` lines)), `towns.lua` (towns with your buildings, census), `campaigns.lua` and `records.lua` (running an event), `menu.lua` (F8), `ownership.lua`, `debugger.lua`, `describe.lua`, `state.lua`, `environment.lua` |
-| `adapters/meitou.lua` | MeitouClient: the port over the C# mod's `townbuilder` functions |
-| `meitou/` | source of the MeitouClient port (`HostPort.cs` the port, `HostSystem.cs` the world snapshot, `TownBuilderMod.cs`, `TownForPatch.cs`, `BailiffData.cs`) |
+| `records.lua` | builds game-data records from Lua tables |
+| `debugger.lua` | general-purpose in-game debugger (Developer mode) |
+| `meitou/` | source of the MeitouClient port (`TownBuilderMod.cs`, `TownForPatch.cs`) |
 | `native/` | source of the native plugin (`native.c`, `native.def`, `build.sh`) |
 | `TownBuilderNative.dll` | the built native plugin (loaded through `RE_Kenshi.json`) |
 | `meitou.json`, `TownBuilderMeitou.dll` | the MeitouClient port's manifest and built DLL |
-| `tests/` | `kenshi/`: the scripts against a mock KenshiLua world (`check.sh`, run by `tools/lint.sh`) |
-| `tools/` | `lint.sh`, `re/kenshi_re.py` (look inside the game's code by function name) and `probes/` (Lua snippets for the live game); see `tools/README.md` |
+| `tools/` | `re/kenshi_re.py` (look inside the game's code by function name) and `probes/` (Lua snippets for the live game); see `tools/README.md` |
 
 `.luacheckrc` and `stylua.toml` are in the repo for linting and formatting (they are not part of the Workshop upload).
 
