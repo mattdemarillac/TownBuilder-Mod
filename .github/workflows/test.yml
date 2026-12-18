@@ -19,9 +19,16 @@ permissions:
 jobs:
   lua:
     runs-on: ubuntu-latest
+    env:
+      KENSHILUA: v0.3.14-alpha # the version on the Workshop; move it when the Workshop moves
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y luajit
+      - name: KenshiLua's API definitions (the game globals the scripts may read)
+        run: |
+          curl -fsSL "https://raw.githubusercontent.com/Genpretz/KenshiLua/$KENSHILUA/luals/generated/kenshilua.lua" \
+            -o "$RUNNER_TEMP/kenshilua.lua"
+          echo "KENSHILUA_API=$RUNNER_TEMP/kenshilua.lua" >> "$GITHUB_ENV"
       - name: lint, globals, the hexagonal boundary, the scenario
         run: tools/lint.sh
       - name: coverage (100% of scripts/)

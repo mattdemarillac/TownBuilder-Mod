@@ -15,10 +15,13 @@ package coroutine jit bit module arg newproxy setfenv getfenv""".split())
 OPTIONAL = set("RE_Kenshi RE_KENSHI_VERSION RE_KenshiVersion BinaryVersion_KenshiPlatform".split())
 # provided only by the Meitou build (meitou/LuaHostPatch.cs); init/townbuilder.lua checks `townbuilder ~= nil` first
 OPTIONAL.add("townbuilder")
+OPTIONAL.add("rt")  # MeitouClient's reflection table (rt.members); for_developing checks type() first
 OPTIONAL.add("TownBuilder_setJoin")  # only the Meitou C# mod exposes it (meitou/LuaHostPatch.cs); the Lua checks type() first
 
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-dll = os.environ.get("KENSHILUA_DLL") or os.path.expanduser(
+# KENSHILUA_API: KenshiLua's published API definitions (luals/generated/kenshilua.lua in Genpretz/KenshiLua) instead of the DLL,
+# for a machine without the game (CI)
+dll = os.environ.get("KENSHILUA_API") or os.environ.get("KENSHILUA_DLL") or os.path.expanduser(
     "~/.local/share/Steam/steamapps/workshop/content/233860/3817000612/plugin/KenshiLua.dll")
 if not os.path.exists(dll):
     sys.exit("KenshiLua.dll not found (set KENSHILUA_DLL); cannot verify game globals")
