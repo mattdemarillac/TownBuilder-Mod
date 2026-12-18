@@ -59,19 +59,21 @@ function environment.report()
             -- a call that failed both ways gives no version, not its error text
             return ok and result or nil
         end
-        return version or KenshiLua.VERSION
+        return version or rawget(KenshiLua, "VERSION")
     end)
     probe("BinaryVersion keys", function()
         return keysOf(BinaryVersion)
     end)
     probe("BinaryVersion_KenshiPlatform keys", function()
-        return keysOf(BinaryVersion_KenshiPlatform)
+        return keysOf(rawget(_G, "BinaryVersion_KenshiPlatform"))
     end)
     probe("KenshiLua keys", function()
         return keysOf(KenshiLua)
     end)
     probe("RE_Kenshi version", function()
-        return RE_Kenshi.version or RE_Kenshi.VERSION or RE_KENSHI_VERSION or RE_KenshiVersion
+        -- globals RE_Kenshi may or may not set (none is in KenshiLua's API), read without assuming they exist
+        local re = rawget(_G, "RE_Kenshi")
+        return re.version or re.VERSION or rawget(_G, "RE_KENSHI_VERSION") or rawget(_G, "RE_KenshiVersion")
     end)
     -- Anything else the globals reveal about versions (names containing "version"):
     pcall(function()

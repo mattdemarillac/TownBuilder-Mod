@@ -27,10 +27,10 @@ local townInfo, nameOfTown = describe.townInfo, describe.nameOfTown
 local function logBuilders(building, label)
     local ok, err = pcall(function()
         local sitePos = describe.posOf(building)
-        local characters = getGameWorld().player:getAllPlayerCharacters()
+        local characters = getGameWorld().player:getAllPlayerCharacters() or {}
         dbg(label .. ": " .. #characters .. " player characters")
         for index = 1, math.min(#characters, 40) do
-            local character = characters[index]
+            local character = characters[index] ---@cast character -nil -- within the list's length
             local okName, name = pcall(function()
                 return character:getName()
             end)
@@ -137,11 +137,11 @@ local function assignBuilders(buildings)
         return
     end
     local ok, err = pcall(function()
-        local characters = getGameWorld().player:getAllPlayerCharacters()
+        local characters = getGameWorld().player:getAllPlayerCharacters() or {}
         local sitePos = describe.posOf(buildings[1])
         local assigned = 0
         for index = 1, math.min(#characters, 40) do
-            local character = characters[index]
+            local character = characters[index] ---@cast character -nil -- within the list's length
             local okName, name = pcall(function()
                 return character:getName()
             end)
@@ -255,9 +255,9 @@ end
 -- Nudge every Engineer in range of one of these buildings that has not been nudged for it yet. Returns how many.
 local function wakeEngineers(sites, reason)
     local count = 0
-    local characters = getGameWorld().player:getAllPlayerCharacters()
+    local characters = getGameWorld().player:getAllPlayerCharacters() or {}
     for index = 1, math.min(#characters, 60) do
-        local character = characters[index]
+        local character = characters[index] ---@cast character -nil -- within the list's length
         pcall(function()
             if not isEngineer(character) then
                 return
@@ -314,11 +314,12 @@ local function keepEngineersBusy()
     pcall(function()
         -- nothing to do without Engineers; and only towns near an Engineer are looked into
         local positions = {}
-        local characters = getGameWorld().player:getAllPlayerCharacters()
+        local characters = getGameWorld().player:getAllPlayerCharacters() or {}
         for index = 1, math.min(#characters, 60) do
+            local character = characters[index] ---@cast character -nil -- within the list's length
             pcall(function()
-                if isEngineer(characters[index]) then
-                    positions[#positions + 1] = describe.posOf(characters[index])
+                if isEngineer(character) then
+                    positions[#positions + 1] = describe.posOf(character)
                 end
             end)
         end
@@ -358,9 +359,9 @@ local function diagnoseBuilders(building, label)
         dbg(string.format("fix: builder-check[%s] site %s progress=%s complete=%s", label,
             tostring(select(2, pcall(function() return building:getName() end))),
             okBs and tostring(buildState.constructionProgress) or "?", okBs and tostring(buildState.isComplete) or "?"))
-        local characters = getGameWorld().player:getAllPlayerCharacters()
+        local characters = getGameWorld().player:getAllPlayerCharacters() or {}
         for index = 1, math.min(#characters, 40) do
-            local character = characters[index]
+            local character = characters[index] ---@cast character -nil -- within the list's length
             local okCharacter, report = pcall(function()
                 local job
                 for slot = 0, character:getPermajobCount() - 1 do

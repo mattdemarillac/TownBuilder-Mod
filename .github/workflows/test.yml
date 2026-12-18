@@ -4,8 +4,11 @@
 #   luals    the scripts type-checked against KenshiLua's own published definitions of its API (luals/generated/kenshilua.lua
 #            in Genpretz/KenshiLua), pinned to the KenshiLua version on the Workshop. Like wordpress-stubs: the real API's
 #            shape, since KenshiLua itself only runs inside Kenshi
+#   (luals reads KenshiLua's definitions plus tools/luals/townbuilder.lua: our native plugin's functions, MeitouClient's extras)
 #   meitou   the mod's real Lua in MeitouClient's real Lua sandbox, through the mod's real C#, with MeitouClient's released
 #            assemblies (VlcekM/MeitouClient, GPL), for each MeitouClient version listed
+#   release  after all of them pass on a push to main: the release "latest" is replaced with that commit's mod as a zip
+#            (no version numbers: the newest commit that passed is the release)
 name: test
 
 on:
@@ -36,8 +39,6 @@ jobs:
 
   luals:
     runs-on: ubuntu-latest
-    # reports, not blocking, until its first findings are reviewed (then: --checklevel=Warning, no continue-on-error)
-    continue-on-error: true
     env:
       KENSHILUA: v0.3.14-alpha # the version on the Workshop; move it when the Workshop moves
       LUALS: 3.19.4
@@ -58,10 +59,8 @@ jobs:
           cat > "$RUNNER_TEMP/luarc.json" <<JSON
           {
             "runtime.version": "LuaJIT",
-            "workspace.library": ["$RUNNER_TEMP/kenshilua"],
-            "workspace.checkThirdParty": false,
-            "diagnostics.globals": ["Events", "townbuilder", "rt", "MyGUI", "TownBuilder_setAllow", "TownBuilder_setJoin",
-              "TownBuilder_createDialogue", "TownBuilder_getDialogue", "COVER_REHOOK"]
+            "workspace.library": ["$RUNNER_TEMP/kenshilua", "$GITHUB_WORKSPACE/tools/luals"],
+            "workspace.checkThirdParty": false
           }
           JSON
           "$RUNNER_TEMP/luals/bin/lua-language-server" --check scripts --configpath "$RUNNER_TEMP/luarc.json" \
@@ -91,3 +90,32 @@ jobs:
       - name: the mod's Lua and C# under the real MeitouClient
         working-directory: meitou/tests/port
         run: dotnet run -c Release -p:MeitouGame="$MEITOU_GAME"
+
+  release:
+    needs: [lua, luals, meitou]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: release
+    steps:
+      - uses: actions/checkout@v4
+      - name: the mod as a zip (the files the Workshop upload has)
+        run: |
+          git archive --prefix=TownBuilder/ -o TownBuilder.zip HEAD \
+            ARCHITECTURE.md LICENSE README.md RE_Kenshi.json TownBuilder.mod TownBuilderMeitou.dll TownBuilderNative.dll \
+            TownBuilder_banner.png _TownBuilder.img _TownBuilder.info meitou.json scripts
+      - name: replace the release "latest"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          short=$(git rev-parse --short HEAD)
+          {
+            echo "The mod as of [\`$short\`](https://github.com/${{ github.repository }}/commit/${{ github.sha }}), the newest commit to pass every test."
+            echo
+            echo "Unzip into Kenshi's \`mods\` folder (it makes \`mods/TownBuilder\`), or subscribe on the Steam Workshop."
+            echo
+            echo "Commit: $(git log -1 --format=%s)"
+          } > notes.md
+          gh release delete latest --cleanup-tag --yes 2>/dev/null || true
+          gh release create latest TownBuilder.zip --target "${{ github.sha }}" --title "Latest ($short)" --notes-file notes.md --latest

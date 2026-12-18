@@ -96,6 +96,7 @@ local function campaignData(def, faction, manager)
 end
 
 -- the race override: while an event is spawning its people, they are of the race the domain chose
+---@type { race: table, template: string|nil }|nil
 local spawning = nil
 local raceCalls = 0
 
@@ -104,15 +105,18 @@ function campaigns.install()
     hooks.on("Faction::chooseARace", function(self, character, squadTemplate, defaultVal)
         raceCalls = raceCalls + 1
         local templateId = squadTemplate and squadTemplate.stringID
-        local applied = spawning ~= nil and spawning.race ~= nil and (spawning.template == nil or templateId == spawning.template)
+        local race = nil -- the race the domain chose, when this spawn is the event's
+        if spawning ~= nil and spawning.race ~= nil and (spawning.template == nil or templateId == spawning.template) then
+            race = spawning.race
+        end
         if spawning ~= nil or raceCalls <= 3 then
             dbg("events: chooseARace #" .. raceCalls .. " faction=" .. tostring(self:getName()) .. " character="
                 .. tostring(character and character.name) .. " template=" .. tostring(squadTemplate and squadTemplate.name)
                 .. " default=" .. tostring(defaultVal and defaultVal.name) .. " during an event spawn=" .. tostring(spawning ~= nil)
-                .. " -> " .. (applied and tostring(spawning.race.name) or "default"))
+                .. " -> " .. (race ~= nil and tostring(race.name) or "default"))
         end
-        if applied then
-            return spawning.race
+        if race ~= nil then
+            return race
         end
         return defaultVal
     end)

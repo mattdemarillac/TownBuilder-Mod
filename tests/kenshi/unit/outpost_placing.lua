@@ -88,6 +88,12 @@ t.ok(t.traced("building=? town=Bast"), "a name that can't be read is '?'; the to
 t.ok(t.traced("owner=Traders Guild relation=0 radius=875 yourBuildingsHere=false"), "with its owner, relation and radius")
 mock.fire("TownBuilder_PlacementRefused", mock.preview(60000, 60000, "Hut"))
 t.ok(t.traced("building=Hut town=none"), "a refusal in the open says town=none")
+-- the town lookup itself fails: reported as in the open
+local nearest = mock.townList.getNearestWithinItsRadius
+mock.townList.getNearestWithinItsRadius = function() error("no towns") end
+mock.fire("TownBuilder_PlacementRefused", mock.preview(1010, 1010, "Barn"))
+mock.townList.getNearestWithinItsRadius = nearest
+t.ok(t.traced("building=Barn town=none"), "a town lookup that fails says town=none")
 
 -- ------------------------------------------------------------------ notices
 local function hover(x, z, name)

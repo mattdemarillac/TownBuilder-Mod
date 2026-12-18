@@ -81,9 +81,10 @@ end
 function towns.playerPositions()
     local list = {}
     pcall(function()
-        local characters = getGameWorld().player:getAllPlayerCharacters()
+        local characters = getGameWorld().player:getAllPlayerCharacters() or {}
         for index = 1, #characters do
-            local pos = describe.posOf(characters[index])
+            local character = characters[index] ---@cast character -nil -- within the list's length
+            local pos = describe.posOf(character)
             if pos ~= nil then
                 list[#list + 1] = { x = pos.x, z = pos.z }
             end
@@ -109,6 +110,7 @@ function towns.playerTowns()
                 if type(stored) ~= "boolean" and describe.nameOfTown(stored) == name then
                     town = stored
                 end
+                ---@cast town TownBase -- getAllTowns is typed as RootObjects; each one is a town
                 local okOut, outpost = pcall(function() return town:isOutpost() end)
                 local okFac, faction = pcall(function() return town:getFaction() end)
                 if not okFac then

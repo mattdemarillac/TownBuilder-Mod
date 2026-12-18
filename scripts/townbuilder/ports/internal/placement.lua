@@ -98,8 +98,10 @@ on("TownBuilder_PlacementRefused", function(preview)
     local parts = { describe.flags(preview) }
     parts[#parts + 1] = "building=" .. read(function() return preview:getName() end)
     local list = getSharedKing().townList
-    local town = read(function() return list:getNearestWithinItsRadius(preview:getPosition(), true) ~= nil end) == "true"
-        and list:getNearestWithinItsRadius(preview:getPosition(), true) or nil
+    local okTown, town = pcall(function() return list and list:getNearestWithinItsRadius(preview:getPosition(), true) end)
+    if not okTown then
+        town = nil
+    end
     if town ~= nil then
         parts[#parts + 1] = "town=" .. read(function() return town:getName() end)
         parts[#parts + 1] = "townRecord=" .. read(function() return town:getGameData().stringID end)
