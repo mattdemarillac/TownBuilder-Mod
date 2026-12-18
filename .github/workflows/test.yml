@@ -100,10 +100,10 @@ jobs:
     concurrency: release
     steps:
       - uses: actions/checkout@v4
-      - name: the mod as a zip (the files the Workshop upload has)
+      - name: the mod as a zip (the files the Workshop upload has; not ARCHITECTURE.md, which is for the repo)
         run: |
           git archive --prefix=TownBuilder/ -o TownBuilder.zip HEAD \
-            ARCHITECTURE.md LICENSE README.md RE_Kenshi.json TownBuilder.mod TownBuilderMeitou.dll TownBuilderNative.dll \
+            LICENSE README.md RE_Kenshi.json TownBuilder.mod TownBuilderMeitou.dll TownBuilderNative.dll \
             TownBuilder_banner.png _TownBuilder.img _TownBuilder.info meitou.json scripts
       - name: replace the release "latest"
         env:
