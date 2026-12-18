@@ -16,7 +16,7 @@ internal static class BailiffData
     const string File = "scripts/townbuilder/domain/events/bailiff.lua";
 
     /// <summary>
-    /// Facts about the records made here, for the Lua adapter (TownBuilder_campaignSquad, TownBuilder_raceVariant): a campaign's first squad
+    /// Facts about the records made here, for the KenshiLua war managers (Gateway/KenshiCampaigns.cs): a campaign's first squad
     /// template, and the copy of a campaign that forces a race ("campaign|race" to the copy's id).
     /// </summary>
     internal static readonly Dictionary<string, string> CampaignSquads = new(StringComparer.Ordinal);
@@ -45,7 +45,7 @@ internal static class BailiffData
 
     /// <summary>
     /// What the bailiff file asks of the shared Lua before the game's Lua host exists: <c>require</c> of the mod's own modules (texts.lua and
-    /// its language files) and the language read (<see cref="LanguageAdapter"/>).
+    /// its language files) and the language read (<see cref="Language"/>).
     /// </summary>
     static void Shared(Script script, string scriptsFolder)
     {
@@ -61,7 +61,7 @@ internal static class BailiffData
             var result = script.DoString(System.IO.File.ReadAllText(path), null, name);
             return loaded[name] = result.IsNil() ? DynValue.True : result;
         });
-        LanguageAdapter.Install(script);
+        Language.Install(script);
     }
 
     /// <summary>

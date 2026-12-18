@@ -1,15 +1,13 @@
-using System.Numerics;
 using HarmonyLib;
-using MoonSharp.Interpreter;
-using Meitou.Data.Gameplay;
-using Meitou.Data.Gameplay.Construction;
 using Meitou.Modding;
 using Meitou.Simulation;
 
 namespace TownBuilderMeitou;
 
 /// <summary>
-/// Lets the player build inside towns that nobody of the player's faction owns, by lifting the town block when the ghost stands within a town's radius.
+/// TownBuilder under MeitouClient: the mod's entry point and its menu (Settings > Mods). Everything the Lua can call is in
+/// <see cref="LuaGateway"/>, every event it gets in <see cref="LuaEvents"/>; the patches into the game are in Hooks/, the simulation-side
+/// snapshot in World/, the data-phase records in Data/.
 /// </summary>
 public sealed class TownBuilderMod : IMod, IModDataPhase
 {
@@ -40,30 +38,11 @@ public sealed class TownBuilderMod : IMod, IModDataPhase
     /// </summary>
     internal static void PushSettings()
     {
-        LuaBridge.Push("CLICK_PLACEMENT", Settings.ClickPlacement);
-        LuaBridge.Push("FIX_OUTPOST", Settings.JoinTown);
-        LuaBridge.Push("BAILIFF", Settings.TaxVisits);
-        LuaBridge.Push("FOOD_RUNS", Settings.FoodRuns);
-        LuaBridge.Push("DEV_MODE", Settings.DeveloperMode);
-    }
-
-    /// <summary>
-    /// The towns whose radius holds the point: the facts the Lua decides from.
-    /// </summary>
-    internal static List<TownFact> TownsHolding(Vector2 at, IReadOnlyList<PlacementTown> towns, string playerFactionId)
-    {
-        List<TownFact> held = [];
-        foreach (var town in towns)
-        {
-            float distance = Vector2.Distance(at, town.Position);
-            if (distance >= town.Radius) continue;
-
-            bool ours = town.PlayerOwned || (playerFactionId.Length > 0 && town.Town.Faction == playerFactionId);
-            bool nest = town.Town.Type is TownType.NestMarker or TownType.Nest;
-            held.Add(new TownFact(town.Town.Name, town.Radius, distance, ours, nest, town.Town.Faction ?? ""));
-        }
-
-        return held;
+        LuaEvents.SettingChanged("CLICK_PLACEMENT", Settings.ClickPlacement);
+        LuaEvents.SettingChanged("FIX_OUTPOST", Settings.JoinTown);
+        LuaEvents.SettingChanged("BAILIFF", Settings.TaxVisits);
+        LuaEvents.SettingChanged("FOOD_RUNS", Settings.FoodRuns);
+        LuaEvents.SettingChanged("DEV_MODE", Settings.DeveloperMode);
     }
 
     static long lastLogTicks;
@@ -106,21 +85,4 @@ public sealed class TownBuilderSettings
 
     [Setting("Send diagnostic report", Button = "Send", Hint = "Saves a report (settings, mod list, recent log; your user name is removed) and asks you to press again to send it to the developer.")]
     public Action DiagnosticReport { get; } = () => TownBuilderMeitou.DiagnosticReport.Press();
-}
-
-[HarmonyPatch(typeof(PlacementRules), nameof(PlacementRules.TownBlock))]
-static class TownBlockPatch
-{
-    static void Postfix(Vector2 at, IReadOnlyList<PlacementTown> towns, string playerFactionId, ref PlacementFailure __result)
-    {
-        if (__result != PlacementFailure.TooCloseToTown) return;
-        // the game says "too close to a town": whether a click may place anyway is the Lua's to say (the same event the native plugin fires);
-        // no Lua, no lift
-        var around = TownBuilderMod.TownsHolding(at, towns, playerFactionId);
-        if (around.Count == 0) return;
-        if (!LuaBridge.Ask("TownBuilder_PlacementCandidate", "allow", around, DynValue.Nil, false, true, false)) return;
-
-        __result = PlacementFailure.None;
-        TownBuilderMod.LogThrottled($"town block lifted at {at.X:0},{at.Y:0}");
-    }
 }

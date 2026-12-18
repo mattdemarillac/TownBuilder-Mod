@@ -21,78 +21,93 @@ static class Reflect
     static Script script = null!;
     static Table meta = null!;
 
-    internal static void Install(LuaSandbox sandbox)
+    /// <summary>Makes the handle metatable for the sandbox's script; <see cref="LuaGateway"/> then registers the functions below as rt.*.</summary>
+    internal static void Install(Script lua)
     {
-        script = (Script)typeof(LuaSandbox).GetProperty("Script", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!.GetValue(sandbox)!;
+        script = lua;
         meta = new Table(script);
         meta["__index"] = DynValue.NewCallback((_, args) => Safe(() => Get(Target(args[0]), args[1])));
         meta["__len"] = DynValue.NewCallback((_, args) => DynValue.NewNumber(Target(args[0]) is ICollection c ? c.Count : Items(Target(args[0])).Count));
         meta["__tostring"] = DynValue.NewCallback((_, args) => Safe(() => DynValue.NewString(Describe(Target(args[0])))));
-
-        sandbox.Expose("rt", "world", _ => Safe(() => Wrap(BailiffSystem.LiveWorld)));
-        sandbox.Expose("rt", "population", _ => Safe(() => Wrap(BailiffSystem.LivePopulation)));
-        sandbox.Expose("rt", "static", args => Safe(() => Wrap(FindType(args[0].CastToString()))));
-        sandbox.Expose("rt", "type", args => Safe(() => DynValue.NewString(Target(args[0])?.GetType().FullName ?? "nil")));
-        sandbox.Expose("rt", "items", args => Safe(() =>
-        {
-            var list = new Table(script);
-            int i = 1;
-            foreach (var item in Items(Target(args[0]))) list[i++] = Wrap(item);
-            return DynValue.NewTable(list);
-        }));
-        sandbox.Expose("rt", "members", args => Safe(() =>
-        {
-            var obj = Target(args[0]);
-            var type = obj as Type ?? obj?.GetType();
-            var names = new SortedSet<string>(StringComparer.Ordinal);
-            if (type is not null)
-            {
-                foreach (var m in type.GetMembers(All))
-                {
-                    if (m is PropertyInfo p) names.Add(p.Name + " : " + p.PropertyType.Name);
-                    else if (m is FieldInfo f) names.Add(f.Name + " : " + f.FieldType.Name);
-                    else if (m is MethodInfo { IsSpecialName: false } mi) names.Add(mi.Name + "(" + string.Join(", ", mi.GetParameters().Select(x => x.ParameterType.Name + " " + x.Name)) + ") : " + mi.ReturnType.Name);
-                }
-            }
-
-            var list = new Table(script);
-            int i = 1;
-            foreach (var n in names) list[i++] = n;
-            return DynValue.NewTable(list);
-        }));
-
-        // rt.pluck(collection, {"Name", "Medical.Hunger"}): one row per element with those paths read, in one call (a failed read is the text "ERR ...")
-        sandbox.Expose("rt", "pluck", args => Safe(() =>
-        {
-            var paths = PathList(args[1]);
-            var rows = new Table(script);
-            int n = 1;
-            foreach (var item in Items(Target(args[0]))) rows[n++] = Row(item, paths, null);
-            return DynValue.NewTable(rows);
-        }));
-        // rt.characters({"Name", "Medical.Hunger", "@Task"}): one row per living character of the live world: a path reads the character's cold
-        // record, "@Task" reads its tick state; `slot` and `mine` (of the player's side) are always in the row
-        sandbox.Expose("rt", "characters", args => Safe(() =>
-        {
-            var world = BailiffSystem.LiveWorld ?? throw new ScriptRuntimeException("no live world");
-            var paths = PathList(args[0]);
-            var rows = new Table(script);
-            int n = 1;
-            var table = world.Characters;
-            for (int slot = 0; slot < table.HighWater && slot < table.Next.Length; slot++)
-            {
-                if (!table.Next[slot].Alive || table.Cold(slot) is not { } cold) continue;
-
-                object state = table.Next[slot];
-                var row = Row(cold, paths, state);
-                row["slot"] = slot;
-                row["mine"] = world.Player.Includes(cold);
-                rows[n++] = row;
-            }
-
-            return DynValue.NewTable(rows);
-        }));
     }
+
+    /// <summary>rt.world(): the live World</summary>
+    internal static DynValue World(CallbackArguments _) => Safe(() => Wrap(BailiffSystem.LiveWorld));
+
+    /// <summary>rt.population(): the live PopulationSystem</summary>
+    internal static DynValue Population(CallbackArguments _) => Safe(() => Wrap(BailiffSystem.LivePopulation));
+
+    /// <summary>rt.static("Full.Type.Name"): a type, for its static members</summary>
+    internal static DynValue Static(CallbackArguments args) => Safe(() => Wrap(FindType(args[0].CastToString())));
+
+    /// <summary>rt.type(h): the .NET type name of a handle</summary>
+    internal static DynValue TypeName(CallbackArguments args) => Safe(() => DynValue.NewString(Target(args[0])?.GetType().FullName ?? "nil"));
+
+    /// <summary>rt.items(h): what a collection holds</summary>
+    internal static DynValue ItemsOf(CallbackArguments args) => Safe(() =>
+    {
+        var list = new Table(script);
+        int i = 1;
+        foreach (var item in Items(Target(args[0]))) list[i++] = Wrap(item);
+        return DynValue.NewTable(list);
+    });
+
+    /// <summary>rt.members(h): the names (and types) of what an object has</summary>
+    internal static DynValue Members(CallbackArguments args) => Safe(() =>
+    {
+        var obj = Target(args[0]);
+        var type = obj as Type ?? obj?.GetType();
+        var names = new SortedSet<string>(StringComparer.Ordinal);
+        if (type is not null)
+        {
+            foreach (var m in type.GetMembers(All))
+            {
+                if (m is PropertyInfo p) names.Add(p.Name + " : " + p.PropertyType.Name);
+                else if (m is FieldInfo f) names.Add(f.Name + " : " + f.FieldType.Name);
+                else if (m is MethodInfo { IsSpecialName: false } mi) names.Add(mi.Name + "(" + string.Join(", ", mi.GetParameters().Select(x => x.ParameterType.Name + " " + x.Name)) + ") : " + mi.ReturnType.Name);
+            }
+        }
+
+        var list = new Table(script);
+        int i = 1;
+        foreach (var n in names) list[i++] = n;
+        return DynValue.NewTable(list);
+    });
+
+    /// <summary>rt.pluck(collection, {"Name", "Medical.Hunger"}): one row per element with those paths read (a failed read is "ERR ...")</summary>
+    internal static DynValue Pluck(CallbackArguments args) => Safe(() =>
+    {
+        var paths = PathList(args[1]);
+        var rows = new Table(script);
+        int n = 1;
+        foreach (var item in Items(Target(args[0]))) rows[n++] = Row(item, paths, null);
+        return DynValue.NewTable(rows);
+    });
+
+    /// <summary>
+    /// rt.characters({"Name", "Medical.Hunger", "@Task"}): one row per living character of the live world: a path reads the character's cold
+    /// record, "@Task" reads its tick state; `slot` and `mine` (of the player's side) are always in the row
+    /// </summary>
+    internal static DynValue Characters(CallbackArguments args) => Safe(() =>
+    {
+        var world = BailiffSystem.LiveWorld ?? throw new ScriptRuntimeException("no live world");
+        var paths = PathList(args[0]);
+        var rows = new Table(script);
+        int n = 1;
+        var table = world.Characters;
+        for (int slot = 0; slot < table.HighWater && slot < table.Next.Length; slot++)
+        {
+            if (!table.Next[slot].Alive || table.Cold(slot) is not { } cold) continue;
+
+            object state = table.Next[slot];
+            var row = Row(cold, paths, state);
+            row["slot"] = slot;
+            row["mine"] = world.Player.Includes(cold);
+            rows[n++] = row;
+        }
+
+        return DynValue.NewTable(rows);
+    });
 
     static List<string> PathList(DynValue list) =>
         list.Type == DataType.Table ? [.. list.Table.Values.Select(v => v.CastToString())] : [];

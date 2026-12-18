@@ -1,1 +1,1 @@
-Exposes functions to lua that KenshiLua has not yet added.
+Exposes functions to lua that KenshiLua has not yet added. The surface is in `LuaGateway.cs` (what the Lua can call) and `LuaEvents.cs` (the events it gets); see ARCHITECTURE.md, "The MeitouClient backend".

@@ -8,7 +8,7 @@
     <MeitouPublicized>true</MeitouPublicized>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../*.cs" />
+    <Compile Include="../../**/*.cs" Exclude="../../tests/**;../../bin/**;../../obj/**" />
     <Reference Include="$(NuGetPackageRoot)meitou.references/0.27.0/assemblies/$(TargetFramework)/ref/Meitou.Lua.dll" Private="false" />
     <PackageReference Include="Meitou.References" Version="0.27.0" />
   </ItemGroup>

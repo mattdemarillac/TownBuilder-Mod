@@ -18,7 +18,7 @@ public static class Program
     {
         var output = new List<string>();
         var sb = new LuaSandbox("t", new LuaLimits(), 1, output.Add, output.Add);
-        TownBuilderMeitou.Reflect.Install(sb);
+        TownBuilderMeitou.LuaGateway.InstallRt(TownBuilderMeitou.Lua.ScriptOf(sb));
         const string code = """
             local n = rt.static("Nasty")
             local function t(label, f) local ok, v = pcall(f); print(label, ok, tostring(v)) end

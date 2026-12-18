@@ -4,11 +4,11 @@ using MoonSharp.Interpreter;
 namespace TownBuilderMeitou;
 
 /// <summary>
-/// The shared Lua finds the player's language the way it does under the original game: it reads the <c>language=</c> line of settings.cfg
-/// (texts.lua). Meitou's Lua may only read files inside the mod's folder, so this answers that one read with the game's language and leaves
+/// The Lua finds the player's language the way it does under the original game: it reads the <c>language=</c> line of settings.cfg
+/// (shared/texts.lua through for_reading_the_world). Meitou's Lua may only read files inside the mod's folder, so this answers that one read with the game's language and leaves
 /// every other path to Meitou's own <c>io.open</c>. The Lua never sees the real file.
 /// </summary>
-static class LanguageAdapter
+static class Language
 {
     const string File = "settings.cfg";
 
@@ -30,14 +30,14 @@ static class LanguageAdapter
         var previous = io.Table.Get("open");
         io.Table["open"] = DynValue.NewCallback((context, args) =>
         {
-            if (args.Count > 0 && args[0].Type == DataType.String && args[0].String == File) return DynValue.NewTable(Language(script));
+            if (args.Count > 0 && args[0].Type == DataType.String && args[0].String == File) return DynValue.NewTable(LanguageFile(script));
             if (previous.Type == DataType.Nil) return DynValue.NewTuple(DynValue.Nil, DynValue.NewString("not found"));
             return script.Call(previous, [.. Enumerable.Range(0, args.Count).Select(i => args[i])]);
         });
     }
 
     // a file with the line; read and lines return it once, as the standard file object does
-    static Table Language(Script script)
+    static Table LanguageFile(Script script)
     {
         string text = "language=" + Code + "\n";
         int position = 0;

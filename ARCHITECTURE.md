@@ -68,8 +68,24 @@ application/  --calls-->  ports/for_*.lua  --KenshiLua API-->  original game: Ke
 | `for_feeding` | driven, optional | the food-run rule, where the game offers it |
 | `for_developing` | driven, optional | probe file, hot reload, records, diagnostics |
 
-If MeitouClient cannot provide a KenshiLua call the ports use, the C# (`meitou/KenshiLuaAdapter.cs`) changes to provide
+If MeitouClient cannot provide a KenshiLua call the ports use, the C# gateway (`meitou/LuaGateway.cs`) changes to provide
 it. The Lua does not branch on the game.
+
+## The MeitouClient backend
+
+`meitou/` is laid out so the surface it gives the Lua can be read in two files:
+
+| Where | What |
+|---|---|
+| `LuaGateway.cs` | everything the Lua can call, registered here and nowhere else: KenshiLua's API where Meitou's own host lacks it, the native plugin's `TownBuilder_*` functions, MeitouClient's `townbuilder.*`, and `rt` (developer probes) |
+| `LuaEvents.cs` | every event fired into the Lua (the tick, buildings loaded, dialogue lines, setting changes, the placement questions) and the answers it gives |
+| `Gateway/` | the work behind the gateway's names: KenshiLua's world, campaigns and records, the language read, food-run towns, the probe, `rt` |
+| `Hooks/` | the Harmony patches into the game; they only report facts to `LuaEvents` and apply its answers |
+| `World/` | the simulation-side snapshot the gateway reads, and the queue its commands go through |
+| `Data/` | the bailiff's records, made in Meitou's data phase from the same Lua file |
+
+`tools/luals/townbuilder.lua` declares the same surface for the Lua side. The Meitou harness (`meitou/tests/port`) fails if
+the gateway and that file disagree.
 
 ## How a decision flows
 
@@ -107,6 +123,7 @@ places the building or does not. The setting, and the choice, never leave Lua.
 2. Write the use case in `application/`: it gets the facts from the ports and acts on the rule's answer.
 3. Does a port already give it what it needs? Done. If not, add the function to a port, written on KenshiLua's API (its
    KenshiLua code in `infrastructure/`).
-4. If MeitouClient lacks that KenshiLua call, provide it in `meitou/KenshiLuaAdapter.cs`.
+4. If MeitouClient lacks that KenshiLua call, provide it in `meitou/LuaGateway.cs` (the work behind it in `meitou/Gateway/`), and
+   declare anything that is not KenshiLua's own in `tools/luals/townbuilder.lua`.
 5. If KenshiLua lacks it too, add the smallest DLL hook that exposes the missing fact or action, as an event or function. No rules.
 6. Keep offsets out of the DLL: use KenshiLib exports and headers, never addresses from the exe on disk.

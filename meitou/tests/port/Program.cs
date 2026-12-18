@@ -1,5 +1,5 @@
 // Runs TownBuilder's real Lua (scripts/) in MeitouClient's Lua sandbox (MoonSharp, Lua 5.2) with the real KenshiLua prelude, through this
-// mod's adapter (KenshiLuaAdapter: the KenshiLua API the ports are written on, presented from a made-up snapshot of the world). Checks what
+// mod's gateway (LuaGateway: the KenshiLua API the ports are written on, presented from a made-up snapshot of the world). Checks what
 // the Lua asks of the world (the commands the adapter queues), the answers it gives, and that no Lua error happens. Exit code 0 when every
 // check passes.
 //
@@ -98,7 +98,7 @@ void Frames(int count, int ms = 0)
 {
     for (int i = 0; i < count; i++)
     {
-        KenshiLuaAdapter.Frame();
+        LuaEvents.Frame();
         if (ms > 0) Thread.Sleep(ms);
     }
 }
@@ -112,22 +112,42 @@ Check(!lines.Any(l => l.Contains("FAILED")), "every module and port loaded" + st
 Frames(3);
 Check(sandbox.LastError is null, "frames run");
 
+// ------------------------------------------------------------------------------------------------ the gateway against its contract
+// tools/luals/townbuilder.lua declares, for the Lua side, what the gateway adds to KenshiLua's API: the two must name the same things
+var (declaredGlobals, declaredFields) = Contract(Path.Combine(root, "tools", "luals", "townbuilder.lua"));
+foreach (string name in declaredGlobals)
+{
+    Check(script.Globals.Get(name).Type is DataType.Function or DataType.ClrFunction or DataType.Table, $"contract: the gateway provides {name}");
+}
+
+foreach (var (table, fields) in declaredFields)
+{
+    var exposed = script.Globals.Get(table);
+    var have = exposed.Type == DataType.Table ? exposed.Table.Keys.Select(k => k.CastToString()).ToHashSet() : [];
+    Check(fields.SetEquals(have), $"contract: {table}.* is exactly what is declared"
+        + (fields.SetEquals(have) ? "" : $" (only exposed: {string.Join(", ", have.Except(fields))}; only declared: {string.Join(", ", fields.Except(have))})"));
+}
+
+var ourGlobals = script.Globals.Keys.Select(k => k.CastToString()).Where(n => n is not null && n.StartsWith("TownBuilder_")).ToHashSet();
+Check(ourGlobals.SetEquals(declaredGlobals.Where(n => n.StartsWith("TownBuilder_"))), "contract: every TownBuilder_* global is declared, and no more"
+    + $" ({string.Join(", ", ourGlobals.Order())})");
+
 // ------------------------------------------------------------------------------------------------ questions (the native plugin's events)
 TownFact foreign = new("Bast", 875, 100, false, false, "Traders Guild");
 TownFact nest = new("Nest", 500, 100, false, true, "Beak Things");
 TownFact mine = new("Home", 500, 100, true, false, "Nameless");
-bool Placement(params TownFact[] around) => LuaBridge.Ask("TownBuilder_PlacementCandidate", "allow", around, DynValue.Nil, false, true, false);
-bool Join(params TownFact[] around) => LuaBridge.Ask("TownBuilder_JoinCandidate", "join", around, "site", 0.0, 0.0);
+bool Placement(params TownFact[] around) => LuaEvents.PlacementCandidate(around);
+bool Join(params TownFact[] around) => LuaEvents.JoinCandidate(around, "site", 0.0, 0.0);
 Check(Placement(foreign), "placement inside another faction's town: allowed");
 Check(!Placement(nest, mine), "placement among nests and your own towns: not lifted (the rule is in the Lua)");
 Check(Join(nest, foreign), "a site inside a foreign town joins it");
 Check(!Join(nest), "...not a site among nests only");
-LuaBridge.Push("FIX_OUTPOST", false);
+LuaEvents.SettingChanged("FIX_OUTPOST", false);
 Check(!Join(foreign), "...not with 'Move building to real town' off");
-LuaBridge.Push("FIX_OUTPOST", true);
-LuaBridge.Push("CLICK_PLACEMENT", false);
+LuaEvents.SettingChanged("FIX_OUTPOST", true);
+LuaEvents.SettingChanged("CLICK_PLACEMENT", false);
 Check(!Placement(foreign), "...placement not with 'Place on click' off");
-LuaBridge.Push("CLICK_PLACEMENT", true);
+LuaEvents.SettingChanged("CLICK_PLACEMENT", true);
 
 // ------------------------------------------------------------------------------------------------ the bailiff
 Queued();
@@ -167,13 +187,35 @@ Check(lines.Any(l => l.Contains("visit over")), "the visit ends when the campaig
 Check(after == 2 && lines.Any(l => l.Contains("onFinish done ok=true")), $"onFinish: relations and a message ({after} commands)");
 
 // food runs: the towns go to the food-run patch, by site
-var foodSites = (HashSet<int>)typeof(FoodRunPatch).GetField("sites", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!;
-Check(foodSites.Contains(Bast), "food runs: the towns with your buildings reach the food-run patch");
+Check(FoodTowns.Contains(Bast), "food runs: the towns with your buildings reach the food-run patch");
 
 Check(!lines.Any(l => l.Contains("ERROR") || l.Contains("[error:")), "no Lua error" + string.Concat(lines.Where(l => l.Contains("ERROR") || l.Contains("[error:")).Take(5).Select(l => "\n      " + l)));
 
 Console.WriteLine(failures == 0 ? "port: all checks passed" : $"port: {failures} check(s) failed (PORT_VERBOSE=1 shows the Lua's output)");
 return failures == 0 ? 0 : 1;
+
+// The names tools/luals/townbuilder.lua declares: globals (function X(...) / X = nil), and the fields of the townbuilder and rt tables.
+static (HashSet<string> Globals, Dictionary<string, HashSet<string>> Fields) Contract(string file)
+{
+    var globals = new HashSet<string>();
+    var fields = new Dictionary<string, HashSet<string>> { ["townbuilder"] = [], ["rt"] = [] };
+    var classOf = new Dictionary<string, string> { ["TownBuilder.Meitou"] = "townbuilder", ["TownBuilder.Rt"] = "rt" };
+    string? inClass = null;
+    foreach (string line in File.ReadLines(file))
+    {
+        var fn = System.Text.RegularExpressions.Regex.Match(line, @"^function (\w+)\(");
+        var nil = System.Text.RegularExpressions.Regex.Match(line, @"^(\w+) = nil");
+        var cls = System.Text.RegularExpressions.Regex.Match(line, @"^---@class ([\w.]+)");
+        var field = System.Text.RegularExpressions.Regex.Match(line, @"^---@field (\w+)\??");
+        if (fn.Success) globals.Add(fn.Groups[1].Value);
+        if (nil.Success) globals.Add(nil.Groups[1].Value);
+        if (cls.Success) inClass = classOf.GetValueOrDefault(cls.Groups[1].Value);
+        else if (field.Success && inClass is not null) fields[inClass].Add(field.Groups[1].Value);
+        else if (!line.StartsWith("---")) inClass = null;
+    }
+
+    return (globals, fields);
+}
 
 static string FindRoot()
 {

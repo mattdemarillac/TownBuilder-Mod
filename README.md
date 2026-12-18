@@ -137,7 +137,7 @@ It uses two Harmony patches:
 | `PlacementRules.TownBlock` | lifts "Can't build too close to another town." when the ghost stands inside the radius of a town the player does not own (build mode and the simulation's confirm step both call it) |
 | `ConstructionSystem.TownFor` | a site placed inside a real town joins that town instead of founding a "Your Outpost" |
 
-Meitou's built-in KenshiLua host runs the same `scripts/init/townbuilder.lua`: the C# mod (`KenshiLuaAdapter.cs`) provides the KenshiLua calls and `TownBuilder_*` events the Lua ports use, so the same domain answers the C# questions (may a click place here, should a site join the town) from the towns the C# reports (`townbuilder.townsAt`) and the same `config.lua`. Without the Lua the mod does nothing (vanilla rules). The C# only exposes facts and applies the answers; the Settings > Mods switches feed Lua's config.
+Meitou's built-in KenshiLua host runs the same `scripts/init/townbuilder.lua`: the C# mod (`meitou/LuaGateway.cs`, the one file that lists everything the Lua can call) provides the KenshiLua calls and `TownBuilder_*` events the Lua ports use, so the same domain answers the C# questions (may a click place here, should a site join the town) from the towns the C# reports (`townbuilder.townsAt`) and the same `config.lua`. Without the Lua the mod does nothing (vanilla rules). The C# only exposes facts and applies the answers; the Settings > Mods switches feed Lua's config.
 Dismantling, builder checks and the on-screen tips are not part of the port.
 
 Build (needs the .NET 11 SDK; it compiles against the `Meitou.References` NuGet package):
@@ -186,7 +186,7 @@ NOT found`). Please send that file with `TownBuilder_trace.log`.
 | `scripts/townbuilder/infrastructure/` | the KenshiLua code behind the ports: `hooks` (crash-guarded hook registration), `towns`, `campaigns`, `records`, `placement` (build-mode hooks, native events), `outpost` (the outpost fix: move the building, wake Engineers, delete the outpost), `menu` (F8), `debugger`, `ownership`, `environment`, `describe`, `state` |
 | `scripts/townbuilder/shared/` | used by every layer: `config` (settings), `log`, `texts` + `lang/` (see Translating), `util` |
 | `tests/` | the mock KenshiLua world, the scenario and unit tests, and line coverage (100% required); see ARCHITECTURE.md |
-| `meitou/` | source of the MeitouClient port (`TownBuilderMod.cs`, `TownForPatch.cs`) |
+| `meitou/` | source of the MeitouClient port: `LuaGateway.cs` (what the Lua can call), `LuaEvents.cs` (the events it gets), `Gateway/`, `Hooks/` (patches into the game), `World/`, `Data/` |
 | `native/` | source of the native plugin (`native.c`, `native.def`, `build.sh`) |
 | `TownBuilderNative.dll` | the built native plugin (loaded through `RE_Kenshi.json`) |
 | `meitou.json`, `TownBuilderMeitou.dll` | the MeitouClient port's manifest and built DLL |

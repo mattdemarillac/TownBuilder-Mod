@@ -6,7 +6,7 @@
 -- our native plugin's functions and events, MeitouClient's extras, and our state kept on the shared Events table.
 -- Never loaded by the game. CI (.github/workflows/test.yml) checks scripts/ against both files.
 
--- ------------------------------------------------------------------ TownBuilderNative.dll (native/native.c)
+-- ------------------------------------------------------------------ TownBuilderNative.dll (native/native.c); meitou/LuaGateway.cs registers the same
 
 -- The answer to TownBuilder_PlacementCandidate: may the click place here, and should it skip the game's final check.
 ---@param allow boolean
@@ -23,7 +23,7 @@ function TownBuilder_createDialogue(gameData) end
 ---@return DialogLineData|nil
 function TownBuilder_getDialogue(gameData) end
 
--- ------------------------------------------------------------------ MeitouClient (meitou/*.cs): present only there; the Lua checks type() first
+-- ------------------------------------------------------------------ MeitouClient (meitou/LuaGateway.cs): present only there; the Lua checks type() first
 
 -- The answer to TownBuilder_JoinCandidate: should the site join the town instead of founding an outpost.
 ---@type fun(join: boolean)|nil
@@ -47,10 +47,16 @@ TownBuilder_setJoin = nil
 ---@type TownBuilder.Meitou|nil
 townbuilder = nil
 
--- MeitouClient's reflection helpers
+-- MeitouClient's reflection helpers, for developer probes (meitou/Gateway/Reflect.cs)
 ---@class TownBuilder.Rt
----@field members fun(object: any): string[]
----@field world fun(): any
+---@field world fun(): any                          the live World
+---@field population fun(): any                     the live PopulationSystem
+---@field static fun(typeName: string): any         a .NET type, for its static members
+---@field type fun(handle: any): string             a handle's .NET type name
+---@field items fun(handle: any): any[]             what a collection holds
+---@field members fun(object: any): string[]        the names (and types) of what an object has
+---@field pluck fun(handle: any, paths: string[]): table[]   one row per element with those paths read
+---@field characters fun(paths: string[]): table[]  one row per living character
 
 ---@type TownBuilder.Rt|nil
 rt = nil
