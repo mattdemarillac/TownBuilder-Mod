@@ -4,7 +4,7 @@
 
 A global is accepted if it is: part of the Lua/LuaJIT standard library; a name stored in KenshiLua.dll (the plugin that
 registers the game's globals; found through $KENSHILUA_DLL or the usual Steam Workshop path); assigned by our own scripts;
-a function our native plugin registers (native/native.c); or listed in OPTIONAL below (only read inside protected probes).
+a function our native plugin registers (native/src/gateway.c); or listed in OPTIONAL below (only read inside protected probes).
 """
 import glob, os, re, subprocess, sys
 
@@ -26,9 +26,8 @@ dll = os.environ.get("KENSHILUA_API") or os.environ.get("KENSHILUA_DLL") or os.p
 if not os.path.exists(dll):
     sys.exit("KenshiLua.dll not found (set KENSHILUA_DLL); cannot verify game globals")
 dll_text = open(dll, "rb").read()
-native = open(os.path.join(root, "native", "native.c"), encoding="utf-8", errors="replace").read()
-native_names = set(re.findall(r'registerFunction\(\s*[^,]+,\s*"([A-Za-z_]\w*)"', native)) | \
-    set(re.findall(r'"(TownBuilder_\w+)"', native))
+native = open(os.path.join(root, "native", "src", "gateway.c"), encoding="utf-8").read()
+native_names = set(re.findall(r'\{\s*"(\w+)",\s*\w+\s*\}', native))  # the gateway's FUNCTIONS table
 
 def listing(path):
     return subprocess.run(["luajit", "-bl", path], capture_output=True, text=True).stdout

@@ -5,6 +5,9 @@
 #            in Genpretz/KenshiLua), pinned to the KenshiLua version on the Workshop. Like wordpress-stubs: the real API's
 #            shape, since KenshiLua itself only runs inside Kenshi
 #   (luals reads KenshiLua's definitions plus tools/luals/townbuilder.lua: our native plugin's functions, MeitouClient's extras)
+#   native   the native plugin (native/): cross-compiled for Windows as the game loads it (warnings are errors), and its portable C
+#            unit-tested on Linux against fakes of the game and KenshiLua, with line coverage that must stay at 100%. What only the
+#            running game can show (the hook addresses, its memory layout) is not tested here
 #   meitou   the mod's real Lua in MeitouClient's real Lua sandbox, through the mod's real C#, with MeitouClient's released
 #            assemblies (VlcekM/MeitouClient, GPL), for each MeitouClient version listed
 #   release  after all of them pass on a push to main: the release "latest" is replaced with that commit's mod as a zip
@@ -67,6 +70,18 @@ jobs:
             --checklevel=Warning --logpath "$RUNNER_TEMP/luals-log"
           cat "$RUNNER_TEMP/luals-log/check.json" 2>/dev/null || true
 
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64
+      - name: build TownBuilderNative.dll (Windows x64, as RE_Kenshi loads it)
+        run: |
+          native/build.sh "$RUNNER_TEMP/TownBuilderNative.dll"
+          x86_64-w64-mingw32-objdump -p "$RUNNER_TEMP/TownBuilderNative.dll" | grep -q '?startPlugin@@YAXXZ'
+      - name: unit tests and coverage (100% of the portable C)
+        run: COVER_VERBOSE=1 tests/native/run.sh
+
   meitou:
     runs-on: ubuntu-latest
     strategy:
@@ -92,7 +107,7 @@ jobs:
         run: dotnet run -c Release -p:MeitouGame="$MEITOU_GAME"
 
   release:
-    needs: [lua, luals, meitou]
+    needs: [lua, luals, native, meitou]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:

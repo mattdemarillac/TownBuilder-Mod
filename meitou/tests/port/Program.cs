@@ -194,15 +194,26 @@ Check(!lines.Any(l => l.Contains("ERROR") || l.Contains("[error:")), "no Lua err
 Console.WriteLine(failures == 0 ? "port: all checks passed" : $"port: {failures} check(s) failed (PORT_VERBOSE=1 shows the Lua's output)");
 return failures == 0 ? 0 : 1;
 
-// The names tools/luals/townbuilder.lua declares: globals (function X(...) / X = nil), and the fields of the townbuilder and rt tables.
+// What tools/luals/townbuilder.lua declares for MeitouClient: in the sections tagged [... meitou ...], the globals (function X(...),
+// X = nil) and the fields of the townbuilder and rt tables.
 static (HashSet<string> Globals, Dictionary<string, HashSet<string>> Fields) Contract(string file)
 {
     var globals = new HashSet<string>();
     var fields = new Dictionary<string, HashSet<string>> { ["townbuilder"] = [], ["rt"] = [] };
     var classOf = new Dictionary<string, string> { ["TownBuilder.Meitou"] = "townbuilder", ["TownBuilder.Rt"] = "rt" };
+    bool ours = false;
     string? inClass = null;
     foreach (string line in File.ReadLines(file))
     {
+        var section = System.Text.RegularExpressions.Regex.Match(line, @"^-- -{10,} (\[([^\]]*)\])?");
+        if (section.Success)
+        {
+            ours = section.Groups[2].Value.Split(',').Select(s => s.Trim()).Contains("meitou");
+            continue;
+        }
+
+        if (!ours) continue;
+
         var fn = System.Text.RegularExpressions.Regex.Match(line, @"^function (\w+)\(");
         var nil = System.Text.RegularExpressions.Regex.Match(line, @"^(\w+) = nil");
         var cls = System.Text.RegularExpressions.Regex.Match(line, @"^---@class ([\w.]+)");

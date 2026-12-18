@@ -5,7 +5,7 @@ using Meitou.Content;
 namespace TownBuilderMeitou;
 
 /// <summary>
-/// The diagnostic report, as the RE_Kenshi build has it (native/native.c): a text of the settings, the mod list and the mod's recent log, with
+/// The diagnostic report, as the RE_Kenshi build has it (native/src/report.c): a text of the settings, the mod list and the mod's recent log, with
 /// the user and home folder names removed. Nothing is sent without a second press: the first builds and saves the report and says what it
 /// holds, a press within <see cref="ConfirmSeconds"/> sends it to the developer's form.
 /// </summary>

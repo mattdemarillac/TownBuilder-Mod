@@ -57,12 +57,23 @@ end
 
 -- A preview that nothing physically blocks except "too close to a town": may a click place it? The plugin only asks once it knows the
 -- spot is inside a town, so the domain gets no town list. The answer goes back through the native function TownBuilder_setAllow.
-on("TownBuilder_PlacementCandidate", function(preview, leftUp, insideTown, blue)
+on("TownBuilder_PlacementCandidate", function(preview, leftUp, insideTown, blue, collisionOnly)
     log.traceFirst("candidate", "event: PlacementCandidate (leftUp=" .. tostring(leftUp) .. " insideTown="
-        .. tostring(insideTown) .. " blue=" .. tostring(blue) .. ")")
+        .. tostring(insideTown) .. " blue=" .. tostring(blue) .. " collisionOnly=" .. tostring(collisionOnly) .. ")")
     if type(TownBuilder_setAllow) == "function" then
-        local allow, force = placing.ask("placement", townsAround())
+        local allow, force = placing.ask("placement", townsAround(), { collisionOnly = collisionOnly == true })
         TownBuilder_setAllow(allow == true, force == true)
+    end
+end)
+
+-- The game says a building cannot be dismantled (it stands in a town that is not your outpost): may it? The answer goes back through
+-- the native function TownBuilder_setDismantle. The plugin asks only when the game says no.
+on("TownBuilder_DismantleCandidate", function(building)
+    if type(TownBuilder_setDismantle) == "function" then
+        local ok, yours = pcall(function()
+            return building:getFaction():isThePlayer()
+        end)
+        TownBuilder_setDismantle(placing.ask("dismantle", nil, { yours = ok and yours == true }) == true)
     end
 end)
 

@@ -57,7 +57,7 @@ with its arguments; override callbacks are handled safely using the callback doc
 
 ## Native plugin
 
-`native/native.c` is a small KenshiLib plugin written in plain C. It is built with **mingw-w64**, not the Visual
+`native/src/` is a small KenshiLib plugin written in plain C. It is built with **mingw-w64**, not the Visual
 Studio 2010 toolchain KenshiLib itself needs, because the plugin never passes a C++ object across the DLL boundary:
 it only calls KenshiLib's exported functions through plain pointers (the Windows x64 calling convention is the same
 for both compilers), and it talks to KenshiLua through a C struct of function pointers.
@@ -79,8 +79,27 @@ native/build.sh        # writes TownBuilderNative.dll
 `build.sh` runs one command, which you can also run by hand from the `native/` folder:
 
 ```
-x86_64-w64-mingw32-gcc -std=gnu11 -O2 -Wall -shared -o ../TownBuilderNative.dll native.c native.def -static-libgcc
+x86_64-w64-mingw32-gcc -std=gnu11 -O2 -Wall -Wextra -Wno-cast-function-type -Werror -shared -o ../TownBuilderNative.dll \
+    src/plugin_win.c src/gateway.c src/hooks.c src/game.c src/report.c src/log.c src/native.def -static-libgcc -lwinhttp
 ```
+
+### Layout and tests
+
+It is laid out like the MeitouClient port, so what it gives the Lua can be read in one place:
+
+| File | What |
+|---|---|
+| `src/gateway.c` | everything the Lua can call (`TownBuilder_setAllow`, `_setDismantle`, `_createDialogue`, `_getDialogue`) and every event fired into it |
+| `src/hooks.c` | the game hooks: each reads what the game is doing, asks through the gateway, and applies the answer |
+| `src/game.c` | reads of the game's memory: the preview's flags, MSVC strings |
+| `src/report.c`, `src/log.c` | the F8 diagnostic report, the plugin's log |
+| `src/plugin_win.c` | the Windows side only: finding the game's functions, installing the hooks, the report's message box and HTTP post |
+
+Everything but `plugin_win.c` is portable C. `tests/native/run.sh` compiles it with the normal Linux gcc and runs it against fakes
+of the game's memory, KenshiLua and the operating system, with line coverage that must stay at 100%; CI also cross-compiles the
+DLL with warnings as errors. `tools/lint_native.py` checks the gateway against `tools/luals/townbuilder.lua` (its `[native]`
+sections) and that every event it fires has a handler in `scripts/`. What only the running game can show (the hook addresses and
+the memory layout) still needs a play test.
 
 `native.def` exports the entry point under the C++-mangled name RE_Kenshi looks for (`?startPlugin@@YAXXZ`), mapped to
 the C function `startPluginImpl`. To check a build, run `x86_64-w64-mingw32-objdump -p TownBuilderNative.dll`:
@@ -96,7 +115,7 @@ Copy `TownBuilderNative.dll` into the mod folder next to `RE_Kenshi.json`
 
 The hooks are found by their mangled export names in `KenshiLib.dll`, which resolves the real addresses for the
 running game, so they follow KenshiLib across versions. What is **not** version-proof: the `PreviewBuilding` field
-offsets and vtable slots near the top of `native.c` (taken from KenshiLib's `Building.h` for Kenshi 1.0.65) and the
+offsets and vtable slots in `src/game.h` (taken from KenshiLib's `Building.h` for Kenshi 1.0.65) and the
 MSVC `std::string` layout used to read the message text. After a Kenshi or KenshiLib update, compare those against the
 new headers before trusting a rebuild.
 
@@ -109,14 +128,15 @@ It uses KenshiLib's own hooking, so it coexists with other plugins.
 | `PreviewBuilding::buildingPlacementUpdate` | place a click the game would refuse only because of a town; ignores clicks while the cursor is over the GUI |
 | `PreviewBuilding::getPlacementResultMaterialName` | show green instead of blue/red while such a click would work |
 | `GameWorld::showPlayerAMessage` (+ `_withLog`, `D`) | hide the "too close to another town" message |
-| `Building::canDismantle` | allow dismantling your own buildings in towns |
+| `Building::canDismantle` | where the game says no, ask the Lua (it allows your own buildings in towns) |
 
-The plugin only reads and decides what must be fast; the rules live in `scripts/townbuilder/domain/placement.lua`, reached
-through KenshiLua events (a C port of the KenshiLua SDK handshake, ABI v1). If the plugin cannot connect to KenshiLua or MyGUI it logs why to
+The plugin decides nothing: it reads what the game is doing and the rules in `scripts/townbuilder/domain/placement.lua` answer,
+reached through KenshiLua events (a C port of the KenshiLua SDK handshake, ABI v1). If the plugin cannot connect to KenshiLua or MyGUI it logs why to
 `TownBuilder_native.log` in the Kenshi folder and does nothing risky. Set `CLICK_PLACEMENT = false` in `config.lua`
 to turn click placement off.
 `FORCE_PLACEMENT` (off by default, also an F8 switch) places the building on a click even when the game's own final check
-refuses it, once every other check (characters, floor, slope, nodes, valid ground, not blocked) has passed. Use it where a
+refuses it, once every other check (characters, floor, slope, nodes, valid ground, not blocked) has passed. A building the check
+refuses on the collision flag alone (a campfire inside a town) is placed anyway. Use it where a
 town refuses a spot the preview shows as valid. Whenever the game's check refuses, the plugin writes the raw placement
 bytes to `TownBuilder_native.log` and Lua writes the town, owner, any world-state replacement, relation and building to
 `TownBuilder_trace.log`, so the diagnostic report can show why.
@@ -187,7 +207,7 @@ NOT found`). Please send that file with `TownBuilder_trace.log`.
 | `scripts/townbuilder/shared/` | used by every layer: `config` (settings), `log`, `texts` + `lang/` (see Translating), `util` |
 | `tests/` | the mock KenshiLua world, the scenario and unit tests, and line coverage (100% required); see ARCHITECTURE.md |
 | `meitou/` | source of the MeitouClient port: `LuaGateway.cs` (what the Lua can call), `LuaEvents.cs` (the events it gets), `Gateway/`, `Hooks/` (patches into the game), `World/`, `Data/` |
-| `native/` | source of the native plugin (`native.c`, `native.def`, `build.sh`) |
+| `native/` | source of the native plugin (`src/`: `gateway.c`, `hooks.c`, ..., `plugin_win.c`; `build.sh`); its tests are in `tests/native/` |
 | `TownBuilderNative.dll` | the built native plugin (loaded through `RE_Kenshi.json`) |
 | `meitou.json`, `TownBuilderMeitou.dll` | the MeitouClient port's manifest and built DLL |
 | `tools/` | `re/kenshi_re.py` (look inside the game's code by function name) and `probes/` (Lua snippets for the live game); see `tools/README.md` |

@@ -291,6 +291,9 @@ TownBuilder_getDialogue = function(gd) return dialogues[gd.stringID] end
 TownBuilder_setAllow = function(allow, force)
     effect("setAllow " .. tostring(allow) .. " " .. tostring(force))
 end
+TownBuilder_setDismantle = function(allow)
+    effect("setDismantle " .. tostring(allow))
+end
 
 -- ------------------------------------------------------------------ world
 local world = {

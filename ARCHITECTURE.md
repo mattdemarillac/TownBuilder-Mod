@@ -33,7 +33,7 @@ If a native call from lua can't work against C# make an adapter.
 | Ports | `scripts/townbuilder/ports/for_*.lua` | The interface to the game, written on KenshiLua's API and the native plugin's `TownBuilder_*` functions and events |
 | Infrastructure | `scripts/townbuilder/infrastructure/` | The KenshiLua code behind the ports: towns, census, campaigns, records, the outpost fix, the F8 menu, the debugger |
 | Shared | `scripts/townbuilder/shared/` | Used by every layer: settings (`config.lua`), `log`, `texts` + `lang/`, `util` |
-| Native plugin | `native/native.c` -> `TownBuilderNative.dll` | RE_Kenshi / KenshiLib hooks: placement click, green preview, "too close" message, `canDismantle`. Fires `TownBuilder_PlacementCandidate` and `TownBuilder_ForcedPlacement`; Lua answers with `TownBuilder_setAllow` |
+| Native plugin | `native/src/` -> `TownBuilderNative.dll` | RE_Kenshi / KenshiLib hooks: placement click, green preview, "too close" message, `canDismantle`. `gateway.c` lists what it registers and fires (`TownBuilder_PlacementCandidate`, `_DismantleCandidate`, ...; Lua answers with `TownBuilder_setAllow`, `_setDismantle`); `hooks.c` only applies the answers |
 
 Each layer may require only these (`tools/lint_layers.py` fails otherwise), and only ports and infrastructure may read a game
 global (`tools/lint_globals.py`):
@@ -71,6 +71,14 @@ application/  --calls-->  ports/for_*.lua  --KenshiLua API-->  original game: Ke
 If MeitouClient cannot provide a KenshiLua call the ports use, the C# gateway (`meitou/LuaGateway.cs`) changes to provide
 it. The Lua does not branch on the game.
 
+## The native plugin
+
+`native/src/` has the same shape: `gateway.c` is the one place that registers what the Lua can call and fires the events,
+`hooks.c` hooks the game and only applies the Lua's answers, `game.c` reads the game's memory, and `plugin_win.c` is the Windows
+glue (symbol lookups, hook install, the report's send). All but `plugin_win.c` is portable C, unit-tested on Linux
+(`tests/native/`, 100% line coverage). `tools/lint_native.py` fails if the gateway and `tools/luals/townbuilder.lua` (its `[native]`
+sections) disagree, or if it fires an event no script handles.
+
 ## The MeitouClient backend
 
 `meitou/` is laid out so the surface it gives the Lua can be read in two files:
@@ -93,7 +101,7 @@ the gateway and that file disagree.
 game action -> DLL hook -> Lua event (facts only) -> Lua decides -> DLL applies the answer
 ```
 
-Example: the game refuses a click as "too close to a town". `native.c` fires `TownBuilder_PlacementCandidate`
+Example: the game refuses a click as "too close to a town". The native plugin (`hooks.c`, through `gateway.c`) fires `TownBuilder_PlacementCandidate`
 with what it knows. `infrastructure/placement.lua` asks through `for_placing`; `application/placement.lua` answers with the rule in
 `domain/placement.lua` and `config.CLICK_PLACEMENT`, and the port calls `TownBuilder_setAllow(...)`. The DLL
 places the building or does not. The setting, and the choice, never leave Lua.

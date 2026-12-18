@@ -36,6 +36,28 @@ t.eq(allow({ { name = "Mine", playerOwned = true }, { name = "Bast" } }), "setAl
     "a foreign town among your own: the settings answer")
 config.FORCE_PLACEMENT = false
 t.eq(allow({ { name = "Bast" } }), "setAllow true false", "force off: allowed but not forced")
+-- refused on the collision flag alone (a campfire inside a town): placed even with force off
+townbuilder = { townsAt = function() return { { name = "Bast" } } end }
+local first = #mock.effects + 1
+mock.fire("TownBuilder_PlacementCandidate", ghost, true, true, false, true)
+t.eq(mock.effects[first], "setAllow true true", "collision only: forced past the game's final check")
+
+-- ------------------------------------------------------------------ the "dismantle" question
+local function dismantle(building)
+    local at = #mock.effects + 1
+    mock.fire("TownBuilder_DismantleCandidate", building)
+    return mock.effects[at]
+end
+local function building(isPlayer)
+    return { getFaction = function() return { isThePlayer = function() return isPlayer end } end }
+end
+t.eq(dismantle(building(true)), "setDismantle true", "a building of yours the game will not let go: it may be dismantled")
+t.eq(dismantle(building(false)), "setDismantle false", "someone else's: no")
+t.eq(dismantle({ getFaction = function() error("gone") end }), "setDismantle false", "a building that cannot be read: no")
+local setDismantle = TownBuilder_setDismantle
+TownBuilder_setDismantle = nil
+t.eq(dismantle(building(true)), nil, "MeitouClient (no TownBuilder_setDismantle): not answered")
+TownBuilder_setDismantle = setDismantle
 -- townsAt that fails or returns something else: as if there were no list
 townbuilder = { townsAt = function() error("not now") end }
 local from = #mock.effects + 1

@@ -1,1 +1,1 @@
-Exposes functions to lua that KenshiLua has not yet added.
+The native plugin (RE_Kenshi / KenshiLib), plain C built with mingw-w64: `build.sh`. `src/gateway.c` is what it gives the Lua and the events it fires; see the README, "Native plugin", and ARCHITECTURE.md. Tests: `tests/native/run.sh`.

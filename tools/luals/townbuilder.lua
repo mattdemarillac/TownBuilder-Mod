@@ -6,7 +6,10 @@
 -- our native plugin's functions and events, MeitouClient's extras, and our state kept on the shared Events table.
 -- Never loaded by the game. CI (.github/workflows/test.yml) checks scripts/ against both files.
 
--- ------------------------------------------------------------------ TownBuilderNative.dll (native/native.c); meitou/LuaGateway.cs registers the same
+-- Each section below names who provides it in [brackets]; the contract checks read those tags (tools/lint_native.py for the native
+-- plugin, meitou/tests/port for MeitouClient): each provider must register exactly what its sections declare.
+
+-- ------------------------------------------------------------------ [native, meitou] native/src/gateway.c and meitou/LuaGateway.cs
 
 -- The answer to TownBuilder_PlacementCandidate: may the click place here, and should it skip the game's final check.
 ---@param allow boolean
@@ -23,7 +26,13 @@ function TownBuilder_createDialogue(gameData) end
 ---@return DialogLineData|nil
 function TownBuilder_getDialogue(gameData) end
 
--- ------------------------------------------------------------------ MeitouClient (meitou/LuaGateway.cs): present only there; the Lua checks type() first
+-- ------------------------------------------------------------------ [native] native/src/gateway.c only; the Lua checks type() first
+
+-- The answer to TownBuilder_DismantleCandidate: may the building be dismantled though the game says no.
+---@type fun(allow: boolean)|nil
+TownBuilder_setDismantle = nil
+
+-- ------------------------------------------------------------------ [meitou] meitou/LuaGateway.cs only; the Lua checks type() first
 
 -- The answer to TownBuilder_JoinCandidate: should the site join the town instead of founding an outpost.
 ---@type fun(join: boolean)|nil
