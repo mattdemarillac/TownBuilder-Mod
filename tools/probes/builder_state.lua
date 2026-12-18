@@ -9,7 +9,7 @@ local function g(f)
 end
 
 local sites = {}
-for name, town in pairs(Events.TownBuilder_events.playerTowns) do -- the live module (require may give a stale copy)
+for name, town in pairs(Events.TownBuilder_playerTowns) do -- learned by the Kenshi adapter (adapters/kenshi/towns.lua), kept on Events
     if type(town) ~= "boolean" then
         for building in pairs(town.buildingsManager.buildingEntities) do -- a set: iterate with pairs, key = the building
             local ok, own = pcall(function() return building:getFaction():isThePlayer() end)

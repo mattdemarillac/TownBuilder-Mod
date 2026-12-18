@@ -1,6 +1,6 @@
 -- Copyright (C) 2026 Matthew de Marillac. GPL-3.0-or-later, see LICENSE.
 
--- Mutable state shared between the TownBuilder modules.
+-- Kenshi adapter: what the placement hooks and the outpost fix share (the placements we forced, the town under the preview).
 
 local util = require("townbuilder.util")
 

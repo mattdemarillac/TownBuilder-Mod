@@ -16,7 +16,8 @@
 
 local config = require("townbuilder.config")
 local log = require("townbuilder.log")
-log.module("debugger")
+local hooks = require("townbuilder.adapters.hooks")
+hooks.module("kenshi.debugger")
 
 local OUT = "TownBuilder_probe_out.log"
 local DOCS = "../../workshop/content/233860/3817000612/docs/CallbacksReference.md"
@@ -188,7 +189,7 @@ function D.watches()
 end
 
 local lastTick = 0
-log.on("MainBarGUI::_NV_update", function()
+hooks.on("MainBarGUI::_NV_update", function()
     if not config.DEV_MODE then return nil end
     local now = os.clock()
     if now - lastTick < 1 then return nil end

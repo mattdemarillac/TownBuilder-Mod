@@ -1,33 +1,36 @@
 -- Copyright (C) 2026 Matthew de Marillac. GPL-3.0-or-later, see LICENSE.
 
 -- TownBuilder: build inside existing towns, without creating a player outpost.
--- Entry point only. The logic lives in scripts/townbuilder/*.lua (loaded with require):
+-- Entry point only. Hexagonal (ARCHITECTURE.md): the core decides, the host port (townbuilder/host.lua) is its only way to the game,
+-- and an adapter implements the port for each game (townbuilder/adapters/kenshi, townbuilder/adapters/meitou).
+-- The core, in scripts/townbuilder/ (loaded with require):
 --   config     settings
---   log        trace file, KenshiLua log, on-screen messages, crash-guarded hook registration
---   util       small helpers for times, positions and descriptions
---   state      state shared between the modules
---   placement  build-mode hooks and the events from the native plugin (TownBuilderNative.dll)
+--   log        trace file, log, on-screen messages
+--   util       time and distance helpers
+--   texts      everything the player reads (lang/*.lua)
+--   placement  the placement rules: click placement inside towns, joining a town instead of founding an outpost
 --   notices    placement tip and "you are in <town>" messages
---   fix        the outpost fix: move the building to the real town, delete the temporary outpost
---   ownership  quiet ownership / import logging
---   debugger   general-purpose in-game debugger, driven from the probe file (Developer mode)
---   events     event framework (events/*.lua; the bailiff), records builds the game data from Lua tables
---   food       which towns you build in count for the game's food-run rule (MeitouClient)
---   menu       in-game settings window (F8)
+--   events     event framework (events/*.lua; the bailiff): when, where, outcomes
+--   food       which towns you build in count for the game's food-run rule (where the host can apply it)
+--   probe      developer probe file (Developer mode)
 
-local config = require("townbuilder.config")
 local log = require("townbuilder.log")
+log.start()
 
-log.logEnvironment()
+local host = require("townbuilder.host")
 
 -- Load each module; if one fails, say so loudly and carry on with the rest.
-for _, name in ipairs({ "placement", "fix", "notices", "ownership", "events", "food", "debugger", "menu", "probe" }) do
-    if name ~= "ownership" or config.LOG_OWNERSHIP then
-        local ok, err = pcall(require, "townbuilder." .. name)
-        if not ok then
-            log.dbg("FAILED to load module '" .. name .. "': " .. tostring(err))
-        end
+for _, name in ipairs({ "placement", "notices", "events", "food", "probe" }) do
+    local ok, err = pcall(require, "townbuilder." .. name)
+    if not ok then
+        log.dbg("FAILED to load module '" .. name .. "': " .. tostring(err))
     end
 end
 
-log.dbg("loaded")
+-- then the adapter's own modules (hooks the core does not know about: the outpost fix, the F8 menu...)
+local ok, err = pcall(host.start)
+if not ok then
+    log.dbg("FAILED to start the " .. tostring(host.name) .. " adapter: " .. tostring(err))
+end
+
+log.dbg("loaded (" .. tostring(host.name) .. ")")

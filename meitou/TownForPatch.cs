@@ -32,10 +32,8 @@ static class TownForPatch
             around.Add(new TownFact(town.Town.Name, town.Town.Radius, distance, false, nest, town.Town.Faction ?? ""));
         }
 
-        // whether the site joins that town is the Lua's to say (event TownBuilder_JoinCandidate); no Lua, an outpost as in the base game
-        if (!LuaBridge.AnyForeign(around)
-            || !LuaBridge.Ask("TownBuilder_JoinCandidate", "join", around, site.Record.ToString(), (double)site.Position.X, (double)site.Position.Z))
-            return true;
+        // whether the site joins that town is the Lua's to say (question "join"); no Lua, an outpost as in the base game
+        if (around.Count == 0 || !HostPort.Yes(HostPort.Ask("join", around))) return true;
 
         __result = 0;
         TownBuilderMod.Log($"site {site.Record} placed inside {around[0].Name}: joins the town, no outpost");
