@@ -173,6 +173,23 @@ t.ok(t.effect(mock, "message: Town Builder: Odd Town can't take buildings - kept
     "a town that can't take buildings: the player is told")
 t.ok(alive(outpost) and alive(odd) and not destroyedSince(from), "neither town is destroyed")
 
+-- 9. "Your Outpost" that already holds another building of yours (the game put the new one into an outpost you had): the new
+-- building moves, but the outpost and the other building stay, and its visuals are not handed over (that would take the other's too)
+outpost, list, from = place(1140, 1140, { before = function(_, into)
+    mock.building("Old Farm", "farm-record", you, into, 1300, 1300)
+end })
+t.ok(t.effect(mock, "changeTown Shack" .. seq .. " Your Outpost -> Bast", from), "an outpost with another building: the new one moves")
+t.ok(alive(outpost) and not destroyedSince(from), "but the outpost is not destroyed")
+t.ok(not t.effect(mock, "moveBuildingsTo", from), "and its buildings manager is not handed to Bast")
+t.ok(t.traced("1 other building(s) in it"), "the reason is logged")
+
+-- 10. the outpost's buildings can't be read: kept, as it can't be shown to be empty
+outpost, list, from = place(1150, 1150, { before = function(_, into)
+    into.getBuildingsManager = function() error("no manager") end
+end })
+t.ok(alive(outpost) and not destroyedSince(from), "an outpost whose buildings can't be read is not destroyed")
+t.ok(t.traced("can't read its buildings"), "the reason is logged")
+
 -- ------------------------------------------------------------------ "Nowhere" is not a town
 local nowhere = mock.town("Nowhere", w.traders, 45000, 45000, 3000)
 local oasis = mock.town("Oasis", w.traders, 47000, 45000, 500)

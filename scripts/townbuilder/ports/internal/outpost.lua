@@ -450,6 +450,28 @@ local function afterMove(buildings)
     scheduleDiagnosis(buildings[1])
 end
 
+-- How many buildings the outpost holds besides this placement's, or nil if that cannot be read. Compared by handle: two
+-- Lua objects may stand for the same building.
+local function otherBuildingsIn(outpost, buildings)
+    local ok, others = pcall(function()
+        local ours = {}
+        for _, building in ipairs(buildings) do
+            ours[handleText(building:getHandle())] = true
+        end
+        local count = 0
+        for building in pairs(outpost:getBuildingsManager().buildingEntities) do
+            if not ours[handleText(building:getHandle())] then
+                count = count + 1
+            end
+        end
+        return count
+    end)
+    if not ok then
+        return nil
+    end
+    return others
+end
+
 -- The building's graphics/interior live in its town's TownBuildingsManager. _changeTown only changes the
 -- pointer, so hand the outpost's manager contents to the real town's manager BEFORE the outpost is destroyed.
 local function moveVisuals(building, outpost, realTown)
@@ -520,6 +542,8 @@ local function fixBatch(buildings)
     end
     -- only ever destroy a town we can show is the outpost this placement created
     local isNewOutpost = outpostName ~= nameOfTown(nearest) and (outpostName == "Your Outpost" or verified)
+    -- and that holds nothing but this placement's buildings (counted now: moving the visuals empties its manager)
+    local others = otherBuildingsIn(outpost, buildings)
 
     logState(first, "before move")
     dbg("fix: moving " .. #buildings .. " building(s) to " .. townInfo(nearest))
@@ -557,6 +581,14 @@ local function fixBatch(buildings)
     end
     if not isNewOutpost then
         dbg("fix: NOT destroying '" .. tostring(outpostName) .. "' - can't confirm it is the outpost we just created")
+        afterMove(buildings)
+        return
+    end
+    if others ~= 0 then
+        dbg(
+            "fix: NOT destroying '" .. tostring(outpostName) .. "' - "
+                .. (others == nil and "can't read its buildings" or (others .. " other building(s) in it"))
+        )
         afterMove(buildings)
         return
     end

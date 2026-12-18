@@ -21,9 +21,14 @@ local function language(code)
 end
 
 local en = require("townbuilder.domain.lang.en")
+-- the first key (sorted: pairs has no stable order) whose English text has {1} and no other placeholder
+local keys = {}
+for k in pairs(en) do keys[#keys + 1] = k end
+table.sort(keys)
 local key
-for k, v in pairs(en) do
-    if type(v) == "string" and v:find("{1}", 1, true) then key = k break end
+for _, k in ipairs(keys) do
+    local v = en[k]
+    if type(v) == "string" and v:find("{1}", 1, true) and not v:find("{[2-9]}") then key = k break end
 end
 assert(key, "an English text with a placeholder")
 

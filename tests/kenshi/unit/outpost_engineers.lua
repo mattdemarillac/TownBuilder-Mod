@@ -113,7 +113,8 @@ site, from = place(1040, 1040, { make = function(o)
     b.getHandle = function() error("no handle") end
     return b
 end })
-t.ok(t.effect(mock, "destroy town Your Outpost", from), "a building without a handle is still fixed")
+t.ok(t.effect(mock, "changeTown NoHandle Your Outpost -> Bast", from), "a building without a handle still moves")
+t.ok(not t.effect(mock, "destroy town", from), "but its outpost is kept: it can't be shown to hold nothing else")
 mock.run(62, 2)
 t.ok(not t.traced("site NoHandle"), "but no builder check is scheduled for it")
 
