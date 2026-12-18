@@ -2,24 +2,22 @@
 
 -- Food runs in towns you build in. The game gives your people no "Getting food" errand (fetching food from a barrel or store) in a town of
 -- another faction unless you own a house there, so characters in your base in such a town starve beside a full barrel. The towns where you
--- have buildings count as yours for that one rule: this module says which towns, the game applies it (feeding.setFoodTowns). A game that
+-- have buildings count as yours for that one rule: this module says which towns, the host applies it (host.setFoodTowns). A host that
 -- cannot (the original game has no such hook) leaves it out.
 
-local config = require("townbuilder.domain.config")
-local log = require("townbuilder.domain.log")
-local feeding = require("townbuilder.ports.for_feeding")
-local running = require("townbuilder.ports.for_running")
-local world = require("townbuilder.ports.for_reading_the_world")
-running.module("food")
-local util = require("townbuilder.domain.util")
+local config = require("townbuilder.config")
+local log = require("townbuilder.log")
+local host = require("townbuilder.host")
+host.module("food")
+local util = require("townbuilder.util")
 
-if type(feeding.setFoodTowns) ~= "function" then
+if type(host.setFoodTowns) ~= "function" then
     return {}
 end
 
 local lastTell, lastSites = -100, ""
 
-running.on("tick", function()
+host.on("tick", function()
     local now = util.now()
     if now - lastTell < 5 then
         return nil
@@ -27,14 +25,14 @@ running.on("tick", function()
     lastTell = now
     local ids = {}
     if config.FOOD_RUNS then
-        local ok, towns = pcall(world.playerTowns)
+        local ok, towns = pcall(host.playerTowns)
         if ok and type(towns) == "table" then
             for _, town in ipairs(towns) do
                 ids[#ids + 1] = town.id
             end
         end
     end
-    feeding.setFoodTowns(ids)
+    host.setFoodTowns(ids)
     local names = {}
     for _, id in ipairs(ids) do names[#names + 1] = tostring(id) end
     local key = table.concat(names, ",")

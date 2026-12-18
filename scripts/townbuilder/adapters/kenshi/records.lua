@@ -1,11 +1,11 @@
 -- Copyright (C) 2026 Matthew de Marillac. GPL-3.0-or-later, see LICENSE.
 
--- KenshiLua adapter: makes game-data records from plain Lua tables, so an event's content is readable code instead of a .mod.
+-- Kenshi adapter: makes game-data records from plain Lua tables, so an event's content is readable code instead of a .mod.
 -- A spec is { type=, sid=, name=, bools={}, floats={}, ints={}, strings={}, lists={ {list, sid, v0, v1, v2}, ... } }.
 -- gd:add(name, number, ...) always lands in the int map (the float overload is never picked), so floats are
 -- assigned straight into gd.fdata instead.
 
-local log = require("townbuilder.domain.log")
+local log = require("townbuilder.log")
 local dbg = log.dbg
 local records = {}
 

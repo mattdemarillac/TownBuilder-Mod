@@ -1,14 +1,14 @@
 -- Copyright (C) 2026 Matthew de Marillac. GPL-3.0-or-later, see LICENSE.
 
--- KenshiLua adapter: running an event (the bailiff) as a game campaign. The domain decides when, where and with which race (events.lua); this
+-- Kenshi adapter: running an event (the bailiff) as a game campaign. The core decides when, where and with which race (events.lua); this
 -- makes the records and dialogue objects, starts the faction's campaign, holds it at the town and reads its phase.
 
-local log = require("townbuilder.domain.log")
+local log = require("townbuilder.log")
 local hooks = require("townbuilder.adapters.hooks")
-local describe = require("townbuilder.adapters.kenshilua.describe")
-local records = require("townbuilder.adapters.kenshilua.records")
-local towns = require("townbuilder.adapters.kenshilua.towns")
-local util = require("townbuilder.domain.util")
+local describe = require("townbuilder.adapters.kenshi.describe")
+local records = require("townbuilder.adapters.kenshi.records")
+local towns = require("townbuilder.adapters.kenshi.towns")
+local util = require("townbuilder.util")
 
 local dbg = log.dbg
 local campaigns = {}
@@ -16,7 +16,7 @@ local campaigns = {}
 -- ------------------------------------------------------------------ making the records
 local prepared = {} -- event id -> { ready, roots, dialogueDatas }
 
--- for_holding_events.prepareEvent(def): creates the event's records and the dialogue objects once, and checks them.
+-- host.prepareEvent(def): creates the event's records and the dialogue objects once, and checks them.
 function campaigns.prepare(def)
     local st = prepared[def.id]
     if st and st.ready and records.dialogueReady(st.roots, st.dialogueDatas) then
@@ -95,12 +95,12 @@ local function campaignData(def, faction, manager)
     return dataCache[key]
 end
 
--- the race override: while an event is spawning its people, they are of the race the domain chose
+-- the race override: while an event is spawning its people, they are of the race the core chose
 local spawning = nil
 local raceCalls = 0
 
 function campaigns.install()
-    hooks.module("kenshilua.campaigns")
+    hooks.module("kenshi.campaigns")
     hooks.on("Faction::chooseARace", function(self, character, squadTemplate, defaultVal)
         raceCalls = raceCalls + 1
         local templateId = squadTemplate and squadTemplate.stringID
@@ -118,7 +118,7 @@ function campaigns.install()
     end)
 end
 
--- for_holding_events.startEvent(def, townId, race): the town's faction starts the event's campaign there now.
+-- host.startEvent(def, townId, race): the town's faction starts the event's campaign there now.
 function campaigns.start(def, townId, race)
     local town = towns.townObject(townId)
     if town == nil then
@@ -148,7 +148,7 @@ function campaigns.start(def, townId, race)
     return true, campaign.uniqueID
 end
 
--- for_holding_events.visitPhase(visitId): the campaign's phase, or nil once the game has let it go.
+-- host.visitPhase(visitId): the campaign's phase, or nil once the game has let it go.
 function campaigns.phase(id)
     local campaign = running[id]
     if campaign == nil then
@@ -162,7 +162,7 @@ function campaigns.phase(id)
     return phase
 end
 
--- for_holding_events.holdVisit(visitId): back to phase 1 with its "time with no enemies" restarted, so the game does not send it home yet.
+-- host.holdVisit(visitId): back to phase 1 with its "time with no enemies" restarted, so the game does not send it home yet.
 function campaigns.hold(id)
     local campaign = running[id]
     if campaign == nil then
@@ -178,7 +178,7 @@ function campaigns.hold(id)
     return true
 end
 
--- for_reading_the_world.factionBusy(factionId): a faction runs one campaign at a time (no war manager: it cannot run one at all).
+-- host.factionBusy(factionId): a faction runs one campaign at a time (no war manager: it cannot run one at all).
 function campaigns.busy(factionId)
     local faction = towns.factionObject(factionId)
     if faction == nil then
@@ -191,7 +191,7 @@ function campaigns.busy(factionId)
     return not ok or busy
 end
 
--- for_holding_events.affectRelations(factionId, amount)
+-- host.affectRelations(factionId, amount)
 function campaigns.affectRelations(factionId, amount)
     local faction = towns.factionObject(factionId)
     local me = towns.playerFaction()
@@ -207,7 +207,7 @@ function campaigns.affectRelations(factionId, amount)
     return true
 end
 
--- for_reading_the_world.playerMoney(): money is pooled in Kenshi, any character reads the total
+-- host.playerMoney(): money is pooled in Kenshi, any character reads the total
 function campaigns.playerMoney()
     local ok, money = pcall(function() return getGameWorld().player:getAllPlayerCharacters()[1]:getMoney() end)
     return ok and money or nil

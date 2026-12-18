@@ -29,8 +29,8 @@ static class Reflect
         meta["__len"] = DynValue.NewCallback((_, args) => DynValue.NewNumber(Target(args[0]) is ICollection c ? c.Count : Items(Target(args[0])).Count));
         meta["__tostring"] = DynValue.NewCallback((_, args) => Safe(() => DynValue.NewString(Describe(Target(args[0])))));
 
-        sandbox.Expose("rt", "world", _ => Safe(() => Wrap(WorldSnapshotSystem.LiveWorld)));
-        sandbox.Expose("rt", "population", _ => Safe(() => Wrap(WorldSnapshotSystem.LivePopulation)));
+        sandbox.Expose("rt", "world", _ => Safe(() => Wrap(HostSystem.LiveWorld)));
+        sandbox.Expose("rt", "population", _ => Safe(() => Wrap(HostSystem.LivePopulation)));
         sandbox.Expose("rt", "static", args => Safe(() => Wrap(FindType(args[0].CastToString()))));
         sandbox.Expose("rt", "type", args => Safe(() => DynValue.NewString(Target(args[0])?.GetType().FullName ?? "nil")));
         sandbox.Expose("rt", "items", args => Safe(() =>
@@ -74,7 +74,7 @@ static class Reflect
         // record, "@Task" reads its tick state; `slot` and `mine` (of the player's side) are always in the row
         sandbox.Expose("rt", "characters", args => Safe(() =>
         {
-            var world = WorldSnapshotSystem.LiveWorld ?? throw new ScriptRuntimeException("no live world");
+            var world = HostSystem.LiveWorld ?? throw new ScriptRuntimeException("no live world");
             var paths = PathList(args[0]);
             var rows = new Table(script);
             int n = 1;

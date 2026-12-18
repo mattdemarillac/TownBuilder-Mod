@@ -1,14 +1,14 @@
 -- Copyright (C) 2026 Matthew de Marillac. GPL-3.0-or-later, see LICENSE.
 
--- KenshiLua adapter: the in-game settings window (KenshiLua MyGUI). F8 toggles it; each option button flips one option in config and saves it
+-- Kenshi adapter: the in-game settings window (KenshiLua MyGUI). F8 toggles it; each option button flips one option in config and saves it
 -- to TownBuilder_settings.txt. The Meitou build has its own menu (Settings > Mods), see meitou/.
 
-local config = require("townbuilder.domain.config")
-local log = require("townbuilder.domain.log")
+local config = require("townbuilder.config")
+local log = require("townbuilder.log")
 local hooks = require("townbuilder.adapters.hooks")
-hooks.module("kenshilua.menu")
-local util = require("townbuilder.domain.util")
-local texts = require("townbuilder.domain.texts")
+hooks.module("kenshi.menu")
+local util = require("townbuilder.util")
+local texts = require("townbuilder.texts")
 
 local window, buttons = nil, {}
 local requestedAt = nil   -- when the report button was clicked, until the native plugin has picked the request up

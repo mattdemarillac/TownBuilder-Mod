@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 Matthew de Marillac. GPL-3.0-or-later, see LICENSE.
 
--- Crash-guarded registration on the game's event table (`Events`, which KenshiLua and MeitouClient's Lua host both provide). Only the
--- adapters use it: the domain subscribes through the port (for_running.on), never to a game hook by name.
+-- Crash-guarded registration on the host's event table (`Events`, which KenshiLua and MeitouClient's Lua host both provide). Only the
+-- adapters use it: the core subscribes through the port (host.on), never to a game hook by name.
 --
 -- Every handler goes through on(): any Lua error is caught, written to the trace file (with traceback) and the log, and the handler
 -- returns nothing (= leave the game's default behaviour alone). A handler that fails 5 times is switched off so it can't spam or loop.
@@ -10,7 +10,7 @@
 -- on the shared Events table (script globals are private to each script, Events is not), and a module calls hooks.module("name") first:
 -- that removes the handlers its previous run registered, so a reload replaces a module's handlers instead of stacking a second copy.
 
-local log = require("townbuilder.domain.log")
+local log = require("townbuilder.log")
 
 local hooks = {}
 
@@ -19,7 +19,7 @@ local hookErrors, hookSeq = {}, 0
 
 local function tracebackHandler(err)
     local traceback = ""
-    -- (a game's Lua may have no debug library; indexing it here would raise an error inside the handler itself)
+    -- (a host may have no debug library; indexing it here would raise an error inside the handler itself)
     if type(debug) == "table" and type(debug.traceback) == "function" then
         pcall(function()
             traceback = debug.traceback("", 2)

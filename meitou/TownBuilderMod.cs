@@ -30,7 +30,7 @@ public sealed class TownBuilderMod : IMod, IModDataPhase
         var group = modContext.AddSettings(Settings);
         group.Changed += _ => PushSettings();
         // (the id is the one the first release used: kept so saves and logs stay comparable)
-        modContext.AddSystem("townbuilder_bailiff", _ => new WorldSnapshotSystem(), SystemAnchor.End);
+        modContext.AddSystem("townbuilder_bailiff", _ => new HostSystem(), SystemAnchor.End);
         modContext.Harmony.PatchAll(typeof(TownBuilderMod).Assembly);
         modContext.Log("TownBuilder: building inside towns enabled");
     }
@@ -40,11 +40,11 @@ public sealed class TownBuilderMod : IMod, IModDataPhase
     /// </summary>
     internal static void PushSettings()
     {
-        MeitouAdapter.Setting("CLICK_PLACEMENT", Settings.ClickPlacement);
-        MeitouAdapter.Setting("FIX_OUTPOST", Settings.JoinTown);
-        MeitouAdapter.Setting("BAILIFF", Settings.TaxVisits);
-        MeitouAdapter.Setting("FOOD_RUNS", Settings.FoodRuns);
-        MeitouAdapter.Setting("DEV_MODE", Settings.DeveloperMode);
+        HostPort.Setting("CLICK_PLACEMENT", Settings.ClickPlacement);
+        HostPort.Setting("FIX_OUTPOST", Settings.JoinTown);
+        HostPort.Setting("BAILIFF", Settings.TaxVisits);
+        HostPort.Setting("FOOD_RUNS", Settings.FoodRuns);
+        HostPort.Setting("DEV_MODE", Settings.DeveloperMode);
     }
 
     /// <summary>
@@ -117,7 +117,7 @@ static class TownBlockPatch
         // the game says "too close to a town": whether a click may place anyway is the Lua's to say (the question the native plugin asks too);
         // no Lua, no lift
         var around = TownBuilderMod.TownsHolding(at, towns, playerFactionId);
-        if (!MeitouAdapter.Yes(MeitouAdapter.Ask("placement", around))) return;
+        if (!HostPort.Yes(HostPort.Ask("placement", around))) return;
 
         __result = PlacementFailure.None;
         TownBuilderMod.LogThrottled($"town block lifted at {at.X:0},{at.Y:0}");

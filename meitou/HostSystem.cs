@@ -7,12 +7,12 @@ using Meitou.Simulation.Population;
 namespace TownBuilderMeitou;
 
 /// <summary>
-/// The world side of the MeitouClient adapter (<see cref="MeitouAdapter"/>): facts for the Lua, and the Lua's commands applied. It decides nothing
-/// (ARCHITECTURE.md). Each half second (serial step) it publishes an immutable <see cref="TownBuilderSnapshot"/> for the Lua, which runs on the UI
+/// The world side of the host port (<see cref="HostPort"/>): facts for the Lua, and the Lua's commands applied. It decides nothing
+/// (ARCHITECTURE.md). Each half second (serial step) it publishes an immutable <see cref="HostSnapshot"/> for the Lua, which runs on the UI
 /// frame and may not read the live world, and applies the actions the Lua queued since. The queued actions are applied in the tick that finds
 /// them, like the Lua host's own actions (they are not recorded commands).
 /// </summary>
-public sealed class WorldSnapshotSystem : ITickSystem
+public sealed class HostSystem : ITickSystem
 {
     const int PeriodTicks = 15;
 
@@ -23,7 +23,7 @@ public sealed class WorldSnapshotSystem : ITickSystem
     /// <summary>
     /// What the Lua reads: the last snapshot, replaced whole.
     /// </summary>
-    internal static volatile TownBuilderSnapshot Current = TownBuilderSnapshot.Empty;
+    internal static volatile HostSnapshot Current = HostSnapshot.Empty;
 
     /// <summary>
     /// What the Lua asked for, applied in the next serial step.
@@ -35,7 +35,7 @@ public sealed class WorldSnapshotSystem : ITickSystem
     internal static void Enqueue(Action<World, PopulationSystem> action) => Actions.Enqueue(action);
 
     /// <summary>
-    /// The string ids of the dialogue lines whose effects have run since the last frame (the driving port for_running's "lineSaid" event).
+    /// The string ids of the dialogue lines whose effects have run since the last frame (the port's "lineSaid" event).
     /// </summary>
     internal static readonly ConcurrentQueue<string> SaidLines = new();
 
@@ -70,7 +70,7 @@ public sealed class WorldSnapshotSystem : ITickSystem
         }
     }
 
-    static TownBuilderSnapshot Publish(World world, PopulationSystem population)
+    static HostSnapshot Publish(World world, PopulationSystem population)
     {
         var data = population.Data;
         int player = world.Player.Faction;
@@ -78,7 +78,7 @@ public sealed class WorldSnapshotSystem : ITickSystem
 
         // the player's characters (their places) and everyone else with a place, once
         List<Vector2> mine = [];
-        List<SnapshotPerson> players = [];
+        List<HostPerson> players = [];
         var people = new List<(Vector2 At, int Faction, string Race, string RaceName)>();
         var next = table.Next;
         for (int slot = 0; slot < table.HighWater && slot < next.Length; slot++)
@@ -89,7 +89,7 @@ public sealed class WorldSnapshotSystem : ITickSystem
             if (cold.IsPlayer || player >= 0 && cold.Faction == player)
             {
                 mine.Add(at);
-                players.Add(new SnapshotPerson(at.X, at.Y, cold.Faction, false, "", ""));
+                players.Add(new HostPerson(at.X, at.Y, cold.Faction, false, "", ""));
                 continue;
             }
 
@@ -99,8 +99,8 @@ public sealed class WorldSnapshotSystem : ITickSystem
         }
 
         // NPC towns the player has a building in
-        List<SnapshotTown> towns = [];
-        HashSet<SnapshotPerson> near = [];
+        List<HostTown> towns = [];
+        HashSet<HostPerson> near = [];
         foreach (var site in data.Sites)
         {
             var town = site.Town;
@@ -134,49 +134,49 @@ public sealed class WorldSnapshotSystem : ITickSystem
             }
 
             var top = races.OrderByDescending(r => r.Value.Count).ThenBy(r => r.Key, StringComparer.Ordinal).FirstOrDefault();
-            towns.Add(new SnapshotTown(town.Name, site.Index, owner, owner >= 0 ? data.Factions[owner].Name : "", buildings, nearest, count,
+            towns.Add(new HostTown(town.Name, site.Index, owner, owner >= 0 ? data.Factions[owner].Name : "", buildings, nearest, count,
                 top.Key ?? "", top.Key is null ? "" : top.Value.Name, centre.X, centre.Y, radius, records));
             foreach (var p in people)
             {
                 if (Vector2.Distance(p.At, centre) > radius + 300) continue;
-                near.Add(new SnapshotPerson(p.At.X, p.At.Y, p.Faction, player >= 0 && data.Relations.IsHostile(p.Faction, player), p.Race, p.RaceName));
+                near.Add(new HostPerson(p.At.X, p.At.Y, p.Faction, player >= 0 && data.Relations.IsHostile(p.Faction, player), p.Race, p.RaceName));
             }
         }
 
-        List<SnapshotCampaign> campaigns = [];
-        List<SnapshotRequest> requests = [];
+        List<HostCampaign> campaigns = [];
+        List<HostRequest> requests = [];
         foreach (var war in population.Wars)
         {
             foreach (var active in war.Actives)
             {
-                campaigns.Add(new SnapshotCampaign(active.Id, active.CampaignId, war.Faction, active.Target.Site, active.Phase,
+                campaigns.Add(new HostCampaign(active.Id, active.CampaignId, war.Faction, active.Target.Site, active.Phase,
                     population.CampaignOf(active.CampaignId)?.DisplayName ?? ""));
             }
 
             foreach (var request in war.Requests)
             {
-                requests.Add(new SnapshotRequest(request.CampaignId, war.Faction, request.Target.Site, (request.Due - world.GameHours) / 24,
+                requests.Add(new HostRequest(request.CampaignId, war.Faction, request.Target.Site, (request.Due - world.GameHours) / 24,
                     population.CampaignOf(request.CampaignId)?.DisplayName ?? ""));
             }
         }
 
-        return new TownBuilderSnapshot(world.GameHours / 24, world.Player.Money, player, player >= 0 ? data.Factions[player].Name : "", towns, [.. near],
+        return new HostSnapshot(world.GameHours / 24, world.Player.Money, player, player >= 0 ? data.Factions[player].Name : "", towns, [.. near],
             players, campaigns, requests, [.. data.Factions.Select(f => f.Name)]);
     }
 }
 
-internal sealed record SnapshotTown(string Name, int Site, int Faction, string FactionName, int Buildings, double NearestPlayer, int Count,
+internal sealed record HostTown(string Name, int Site, int Faction, string FactionName, int Buildings, double NearestPlayer, int Count,
     string TopRace, string TopRaceName, double X, double Z, double Radius, IReadOnlyList<string> Records);
 
-internal sealed record SnapshotPerson(double X, double Z, int Faction, bool Hostile, string Race, string RaceName);
+internal sealed record HostPerson(double X, double Z, int Faction, bool Hostile, string Race, string RaceName);
 
-internal sealed record SnapshotCampaign(int Id, string CampaignId, int Faction, int Site, int Phase, string DisplayName);
+internal sealed record HostCampaign(int Id, string CampaignId, int Faction, int Site, int Phase, string DisplayName);
 
-internal sealed record SnapshotRequest(string CampaignId, int Faction, int Site, double DaysLeft, string DisplayName);
+internal sealed record HostRequest(string CampaignId, int Faction, int Site, double DaysLeft, string DisplayName);
 
-internal sealed record TownBuilderSnapshot(double Days, long Money, int PlayerFactionIndex, string PlayerFaction, IReadOnlyList<SnapshotTown> Towns,
-    IReadOnlyList<SnapshotPerson> People, IReadOnlyList<SnapshotPerson> Players, IReadOnlyList<SnapshotCampaign> Campaigns,
-    IReadOnlyList<SnapshotRequest> Requests, IReadOnlyList<string> FactionNames)
+internal sealed record HostSnapshot(double Days, long Money, int PlayerFactionIndex, string PlayerFaction, IReadOnlyList<HostTown> Towns,
+    IReadOnlyList<HostPerson> People, IReadOnlyList<HostPerson> Players, IReadOnlyList<HostCampaign> Campaigns,
+    IReadOnlyList<HostRequest> Requests, IReadOnlyList<string> FactionNames)
 {
-    internal static readonly TownBuilderSnapshot Empty = new(0, 0, -1, "", [], [], [], [], [], []);
+    internal static readonly HostSnapshot Empty = new(0, 0, -1, "", [], [], [], [], [], []);
 }

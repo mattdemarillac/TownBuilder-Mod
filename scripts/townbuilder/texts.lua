@@ -5,11 +5,11 @@
 -- To translate: copy lang/en.lua to lang/<code>.lua (the game's code: ru_RU, de_DE, zh_CN ...) and translate the values; leave the keys.
 -- A text that is missing in a language shows in English. {1}, {2} stand for names and numbers the mod fills in: keep them.
 --
--- The language is the game's own (for_reading_the_world.language: the original game's settings.cfg, MeitouClient's setting).
+-- The language is the game's own (host.language: the original game's settings.cfg, MeitouClient's setting).
 
 local texts = {}
 
-local english = require("townbuilder.domain.lang.en")
+local english = require("townbuilder.lang.en")
 
 -- "ru_RU" -> { "ru_RU", "ru" }; the exact code first, then the language alone
 local function candidates(code)
@@ -21,10 +21,10 @@ local function candidates(code)
     return list
 end
 
--- The game's language, through the port (the original game: settings.cfg; MeitouClient: its own setting).
+-- The game's language, from the host (the original game: settings.cfg; MeitouClient: its own setting).
 local function readLanguage()
     local ok, code = pcall(function()
-        return require("townbuilder.ports.for_reading_the_world").language()
+        return require("townbuilder.host").language()
     end)
     if ok and type(code) == "string" and code ~= "" then
         return code
@@ -36,7 +36,7 @@ local language = readLanguage() or "en_GB"
 local chosen = english
 if language:match("^en") == nil then
     for _, code in ipairs(candidates(language)) do
-        local ok, found = pcall(require, "townbuilder.domain.lang." .. code)
+        local ok, found = pcall(require, "townbuilder.lang." .. code)
         if ok and type(found) == "table" then
             chosen = found
             break

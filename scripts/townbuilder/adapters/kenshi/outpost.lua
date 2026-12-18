@@ -1,23 +1,23 @@
 -- Copyright (C) 2026 Matthew de Marillac. GPL-3.0-or-later, see LICENSE.
 
--- KenshiLua adapter: the outpost fix. Whether a building placed inside a town joins it is the answer the domain gives (port for_placing,
--- question "join"); this is how the original game is made to do it. Placing a building inside a town makes the game create a temporary "Your Outpost" for it.
+-- Kenshi adapter: the outpost fix. Whether a building placed inside a town joins it is the answer the core gives (host question
+-- "join"); this is how the original game is made to do it. Placing a building inside a town makes the game create a temporary "Your Outpost" for it.
 -- A moment after the building loads we move it into the real town, hand its visuals to that town, and delete
 -- the temporary outpost.
 --
 -- HARD RULE: never call townList:destroy on anything but the outpost THIS placement just created. Every step
 -- below is guarded for that (one fix per placement, only the building we placed, name/position checks).
 
-local config = require("townbuilder.domain.config")
-local log = require("townbuilder.domain.log")
+local config = require("townbuilder.config")
+local log = require("townbuilder.log")
 local hooks = require("townbuilder.adapters.hooks")
-hooks.module("kenshilua.outpost")
-local util = require("townbuilder.domain.util")
-local describe = require("townbuilder.adapters.kenshilua.describe")
-local towns = require("townbuilder.adapters.kenshilua.towns")
-local texts = require("townbuilder.domain.texts")
-local state = require("townbuilder.adapters.kenshilua.state")
-local adapter = require("townbuilder.adapters.kenshilua")
+hooks.module("kenshi.outpost")
+local util = require("townbuilder.util")
+local describe = require("townbuilder.adapters.kenshi.describe")
+local towns = require("townbuilder.adapters.kenshi.towns")
+local texts = require("townbuilder.texts")
+local state = require("townbuilder.adapters.kenshi.state")
+local host = require("townbuilder.host")
 
 local on, dbg, trace = hooks.on, log.dbg, log.trace
 local townInfo, nameOfTown = describe.townInfo, describe.nameOfTown
@@ -616,7 +616,7 @@ on("Building::_NV_onBuildingLoaded", function(self)
     end
     local ok, err = pcall(function()
         dbg("building loaded: " .. tostring(self:getName()) .. " town: " .. townInfo(self:getTown()))
-        if (util.now() - state.townBornAt) < 8 and adapter.ask("join") then
+        if (util.now() - state.townBornAt) < 8 and host.ask("join") then
             local distance = state.distanceToPlacement(describe.posOf(self))
             if distance == nil or distance > 60 then
                 dbg("ignoring loaded building " .. tostring(self:getName()) .. ": "

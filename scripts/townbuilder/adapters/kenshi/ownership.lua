@@ -1,12 +1,12 @@
 -- Copyright (C) 2026 Matthew de Marillac. GPL-3.0-or-later, see LICENSE.
 
--- KenshiLua adapter: quiet ownership logging: import events, a summary of who owns the loaded buildings after an import,
+-- Kenshi adapter: quiet ownership logging: import events, a summary of who owns the loaded buildings after an import,
 -- and faction *changes* of buildings. Diagnostic only; it changes nothing.
 
-local log = require("townbuilder.domain.log")
+local log = require("townbuilder.log")
 local hooks = require("townbuilder.adapters.hooks")
-hooks.module("kenshilua.ownership")
-local util = require("townbuilder.domain.util")
+hooks.module("kenshi.ownership")
+local util = require("townbuilder.util")
 
 local on, dbg = hooks.on, log.dbg
 

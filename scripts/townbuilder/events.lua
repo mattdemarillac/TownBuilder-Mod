@@ -3,17 +3,15 @@
 -- Event framework: starts game-native events (a campaign with its announcement and conversation) on real towns where
 -- you have buildings. Each event is one file in events/ (see events/bailiff.lua). This module owns what is common:
 -- the schedule, the gates, the choice of town, the start, the outcomes and what they cost you. The game is reached
--- only through the ports (for_reading_the_world: towns, census; for_holding_events: starting and holding a visit).
+-- only through the host (towns, census, starting and holding a visit; host.lua lists them).
 -- Vanilla rolls never pick real towns, so only these events ever start there, and vanilla towns are never raided.
 
-local config = require("townbuilder.domain.config")
-local log = require("townbuilder.domain.log")
-local holding = require("townbuilder.ports.for_holding_events")
-local running = require("townbuilder.ports.for_running")
-local world = require("townbuilder.ports.for_reading_the_world")
-running.module("events")
-local util = require("townbuilder.domain.util")
-local texts = require("townbuilder.domain.texts")
+local config = require("townbuilder.config")
+local log = require("townbuilder.log")
+local host = require("townbuilder.host")
+host.module("events")
+local util = require("townbuilder.util")
+local texts = require("townbuilder.texts")
 
 local dbg = log.dbg
 local events = { defs = {}, state = {} }
@@ -23,8 +21,8 @@ local ROLL_WINDOW = 3 -- ...any time in the three game hours after it, so a town
 local TICK_SECONDS = 2
 
 for _, name in ipairs({ "bailiff" }) do
-    package.loaded["townbuilder.domain.events." .. name] = nil -- always the current file: require would hand back a stale copy after a hot reload
-    local ok, def = pcall(require, "townbuilder.domain.events." .. name)
+    package.loaded["townbuilder.events." .. name] = nil -- always the current file: require would hand back a stale copy after a hot reload
+    local ok, def = pcall(require, "townbuilder.events." .. name)
     if ok then
         events.defs[#events.defs + 1] = def
     else
@@ -34,7 +32,7 @@ end
 
 -- the game clock in days (fractional: the part after the point is the time of day)
 local function today()
-    local ok, days = pcall(world.day)
+    local ok, days = pcall(host.day)
     if ok then
         return days
     end
@@ -61,9 +59,9 @@ local function hasRequired(def, town)
     return false
 end
 
--- The towns where you have buildings (facts from the game), each { id, name, x, z, radius, factionId, factionName, factionIsPlayer, buildings }.
+-- The towns where you have buildings (host facts), each { id, name, x, z, radius, factionId, factionName, factionIsPlayer, buildings }.
 local function candidateTowns()
-    local ok, found = pcall(world.playerTowns)
+    local ok, found = pcall(host.playerTowns)
     if not ok or type(found) ~= "table" then
         dbg("events: town scan failed: " .. tostring(found))
         return {}
@@ -72,7 +70,7 @@ local function candidateTowns()
 end
 
 local function playerPositions()
-    local ok, list = pcall(world.playerPositions)
+    local ok, list = pcall(host.playerPositions)
     return ok and type(list) == "table" and list or {}
 end
 
@@ -114,7 +112,7 @@ local active = {} -- running visits: visit id -> { def, factionId, factionName, 
 -- Start one event on one town now. Returns true + visit id, or false + the reason.
 function events.start(def, town, census)
     local race = def.race and def.race(census) or nil
-    local ok, started, info = pcall(holding.startEvent, def, town.id, race)
+    local ok, started, info = pcall(host.startEvent, def, town.id, race)
     if not ok then
         return false, "startEvent failed: " .. tostring(started)
     end
@@ -127,7 +125,7 @@ end
 
 -- ---------------------------------------------------------------- outcomes
 -- Which of an event's tracked dialogue lines were said during a visit, and what to do when the campaign retreats.
-running.on("lineSaid", function(sid)
+host.on("lineSaid", function(sid)
     if next(active) == nil then
         return nil
     end
@@ -156,13 +154,13 @@ local function finishVisit(id, entry, why)
     local ctx = {
         factionName = entry.factionName or "?",
         affectRelations = function(amount)
-            local ok, err = pcall(holding.affectRelations, entry.factionId, amount)
+            local ok, err = pcall(host.affectRelations, entry.factionId, amount)
             if not ok then
                 dbg("events: relations " .. tostring(amount) .. " failed: " .. tostring(err))
             end
         end,
         playerMoney = function()
-            local ok, money = pcall(world.playerMoney)
+            local ok, money = pcall(host.playerMoney)
             return ok and money or nil
         end,
         notify = function(text) log.notify(text) end,
@@ -195,7 +193,7 @@ local function holdVisit(entry)
     if entry.stayed > def.staySeconds or now - entry.holdStart > 1200 then
         return false
     end
-    local called, held, why = pcall(holding.holdVisit, entry.id)
+    local called, held, why = pcall(host.holdVisit, entry.id)
     local ok, err = called and held, called and why or held
     if not ok and not entry.holdLogged then
         entry.holdLogged = true
@@ -213,7 +211,7 @@ end
 local function checkVisits()
     for id, entry in pairs(active) do
         entry.id = id
-        local ok, phase = pcall(holding.visitPhase, id)
+        local ok, phase = pcall(host.visitPhase, id)
         if not ok or phase == nil then
             finishVisit(id, entry, "campaign gone")
         elseif phase >= 2 and holdVisit(entry) then
@@ -318,7 +316,7 @@ local function pass(def, force, closing)
                     return nil -- someone may still arrive before the window closes
                 end
             end
-            if world.factionBusy(entry.factionId) then
+            if host.factionBusy(entry.factionId) then
                 if closing and not force then
                     return fail(texts.t("bailiff.whyBusy", entry.factionName), "faction busy")
                 end
@@ -328,7 +326,7 @@ local function pass(def, force, closing)
                 handled[key] = noons
                 dayDone[def.id] = noons
             end
-            local census = world.census(entry.id)
+            local census = host.census(entry.id)
             if not census.ok then
                 return "census failed: " .. tostring(census.error)
             end
@@ -339,7 +337,7 @@ local function pass(def, force, closing)
                 end
                 return why
             end
-            local ready, whyNot = holding.prepareEvent(def)
+            local ready, whyNot = host.prepareEvent(def)
             if not ready then
                 return "event not ready: " .. tostring(whyNot)
             end
@@ -367,7 +365,7 @@ end
 
 events.pass = pass -- pass(def, true) starts a visit now, whatever the day (developer probe)
 
-running.on("tick", function()
+host.on("tick", function()
     local now = util.now()
     if now - lastTick < TICK_SECONDS then
         return nil

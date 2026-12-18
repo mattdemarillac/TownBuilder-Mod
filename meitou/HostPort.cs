@@ -10,17 +10,16 @@ using MoonSharp.Interpreter;
 namespace TownBuilderMeitou;
 
 /// <summary>
-/// The C# half of TownBuilder's MeitouClient adapter (adapters/meitou.lua is the Lua half): it implements the ports the Lua domain owns
-/// (scripts/townbuilder/ports/for_*.lua) on MeitouClient. Facts out
-/// as plain tables read from the last <see cref="TownBuilderSnapshot"/>, commands in as queued world actions applied by <see cref="WorldSnapshotSystem"/>,
+/// The MeitouClient side of TownBuilder's host port (scripts/townbuilder/host.lua lists it; adapters/meitou.lua is the Lua half). Facts out
+/// as plain tables read from the last <see cref="HostSnapshot"/>, commands in as queued world actions applied by <see cref="HostSystem"/>,
 /// events and questions to the Lua. Nothing here decides anything (ARCHITECTURE.md). Runs on the UI frame, where the Lua runs.
 /// </summary>
-static class MeitouAdapter
+static class HostPort
 {
     static LuaSandbox? sandbox;
     static Script script = null!;
     static bool synced;
-    static TownBuilderSnapshot Snap => WorldSnapshotSystem.Current;
+    static HostSnapshot Snap => HostSystem.Current;
 
     static readonly Stopwatch Clock = Stopwatch.StartNew();
 
@@ -79,7 +78,7 @@ static class MeitouAdapter
         lua.Expose("townbuilder", "notify", args =>
         {
             string text = Arg(args, 0).CastToString() ?? "";
-            WorldSnapshotSystem.Enqueue((w, _) => w.Post(text));
+            HostSystem.Enqueue((w, _) => w.Post(text));
             return DynValue.True;
         });
         lua.Expose("townbuilder", "prepareEvent", args =>
@@ -98,7 +97,7 @@ static class MeitouAdapter
             float amount = (float)(Arg(args, 1).CastToNumber() ?? 0);
             if (faction < 0) return DynValue.NewTuple(DynValue.False, DynValue.NewString("no such faction"));
 
-            WorldSnapshotSystem.Enqueue((w, population) =>
+            HostSystem.Enqueue((w, population) =>
             {
                 int player = w.Player.Faction;
                 if (player < 0) return;
@@ -130,7 +129,7 @@ static class MeitouAdapter
         try
         {
             EnsureSynced();
-            while (WorldSnapshotSystem.SaidLines.TryDequeue(out string? id)) Dispatch("TownBuilder_LineSaid", id);
+            while (HostSystem.SaidLines.TryDequeue(out string? id)) Dispatch("TownBuilder_LineSaid", id);
             Dispatch("TownBuilder_Tick");
         }
         catch (Exception e)
@@ -279,7 +278,7 @@ static class MeitouAdapter
         if (race is not null && BailiffData.RaceVariants.TryGetValue(campaign + "|" + race, out string? variant)) sid = variant;
 
         int faction = town.Faction;
-        WorldSnapshotSystem.Enqueue((w, population) =>
+        HostSystem.Enqueue((w, population) =>
         {
             bool queued = population.RequestCampaign(w, faction, sid, CampaignTown.OfSite(site), 0);
             TownBuilderMod.Log($"event: request {sid} at site {site} for faction {faction}: {(queued ? "queued" : "refused")}");
@@ -289,7 +288,7 @@ static class MeitouAdapter
         return DynValue.NewTuple(DynValue.True, DynValue.NewString(id));
     }
 
-    static SnapshotCampaign? Live(Visit visit) =>
+    static HostCampaign? Live(Visit visit) =>
         Snap.Campaigns.FirstOrDefault(c => c.Faction == visit.Faction && c.CampaignId == visit.Campaign && c.Site == visit.Site);
 
     /// <summary>
@@ -325,7 +324,7 @@ static class MeitouAdapter
             return DynValue.NewTuple(DynValue.False, DynValue.NewString("not running"));
 
         int campaignId = live.Id;
-        WorldSnapshotSystem.Enqueue((_, population) =>
+        HostSystem.Enqueue((_, population) =>
         {
             foreach (var war in population.Wars)
             {
@@ -364,10 +363,10 @@ static class MeitouAdapter
 }
 
 /// <summary>
-/// After each UI frame of the Lua host, the adapter fires the Lua's tick (driving port for_running).
+/// After each UI frame of the Lua host, the port fires the Lua's tick.
 /// </summary>
 [HarmonyPatch]
-static class AdapterFramePatch
+static class HostFramePatch
 {
     // Meitou 0.28 split Tick into Tick(events) => Tick(events, seconds), so naming it is ambiguous ("Ambiguous match found"):
     // patch the overload with the most parameters, the one that does the work (the only one before 0.28), so this fires once a step
@@ -377,5 +376,5 @@ static class AdapterFramePatch
             .OrderByDescending(m => m.GetParameters().Length)
             .First();
 
-    static void Postfix() => MeitouAdapter.Frame();
+    static void Postfix() => HostPort.Frame();
 }
