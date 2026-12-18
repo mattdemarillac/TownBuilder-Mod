@@ -1,6 +1,6 @@
 -- Copyright (C) 2026 Matthew de Marillac. GPL-3.0-or-later, see LICENSE.
 
--- Driven port, optional: the developer probe (domain/probe.lua, Developer mode). Each function is nil where the game does not need or
+-- Driven port, optional: the developer probe (application/probe.lua, Developer mode). Each function is nil where the game does not need or
 -- offer it; the probe falls back to plain io.
 --
 --   takeProbe() -> source            read the probe file and mark it done (a game whose Lua cannot rename files: townbuilder.takeProbe)
@@ -10,8 +10,8 @@
 --   members(object) -> { names }     the members of a game object, for dump() (rt.members)
 --   records                          the record maker (internal/records.lua), for probes
 
-local config = require("townbuilder.domain.config")
-local log = require("townbuilder.domain.log")
+local config = require("townbuilder.shared.config")
+local log = require("townbuilder.shared.log")
 
 local developing = {}
 
@@ -32,11 +32,11 @@ end
 
 -- version info for bug reports, the in-game debugger, and the quiet ownership logging
 function developing.install()
-    require("townbuilder.ports.internal.environment").report()
-    developing.records = require("townbuilder.ports.internal.records")
+    require("townbuilder.infrastructure.environment").report()
+    developing.records = require("townbuilder.infrastructure.records")
     for _, name in ipairs({ "ownership", "debugger" }) do
         if name ~= "ownership" or config.LOG_OWNERSHIP then
-            local ok, err = pcall(require, "townbuilder.ports.internal." .. name)
+            local ok, err = pcall(require, "townbuilder.infrastructure." .. name)
             if not ok then
                 log.dbg("FAILED to load module '" .. name .. "': " .. tostring(err))
             end

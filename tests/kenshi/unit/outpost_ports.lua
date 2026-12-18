@@ -9,7 +9,7 @@ local w = require("world")(root)
 local mock = w.mock
 
 -- hooks.on before any hooks.module: the handler is filed under "?" and still runs
-local hooks = require("townbuilder.ports.internal.hooks")
+local hooks = require("townbuilder.infrastructure.hooks")
 local early = 0
 hooks.on("Test::early", function() early = early + 1 end)
 mock.fire("Test::early")
@@ -87,7 +87,7 @@ placing.answer("test.towns", function(towns) return towns and #towns end)
 t.eq(placing.ask("test.towns", { {}, {} }), 2, "the towns are handed to the answer")
 
 -- ------------------------------------------------------------------ state
-local state = require("townbuilder.ports.internal.state")
+local state = require("townbuilder.infrastructure.state")
 state.consumePlacement()
 t.eq(state.recent(), false, "no placement: nothing recent")
 t.eq(state.distanceToPlacement({ x = 0, z = 0 }), nil, "no placement: no distance")

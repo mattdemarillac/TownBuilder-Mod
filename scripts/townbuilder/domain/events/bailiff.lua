@@ -2,9 +2,9 @@
 
 -- The bailiff: a tribute visit from the faction that owns a town where you have buildings.
 -- Everything about the event is in this file: the records (campaign, announcement, conversation), the tribute
--- tiers, the gate and the race rule. townbuilder/domain/events.lua runs it.
+-- tiers, the gate and the race rule. townbuilder/application/events.lua runs it.
 
-local texts = require("townbuilder.domain.texts")
+local texts = require("townbuilder.shared.texts")
 
 local TAG = "-TownBuilder.mod"
 local function sid(name) return "NV_bailiff_" .. name .. TAG end

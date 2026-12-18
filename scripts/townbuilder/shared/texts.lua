@@ -9,7 +9,7 @@
 
 local texts = {}
 
-local english = require("townbuilder.domain.lang.en")
+local english = require("townbuilder.shared.lang.en")
 
 -- "ru_RU" -> { "ru_RU", "ru" }; the exact code first, then the language alone
 local function candidates(code)
@@ -36,7 +36,7 @@ local language = readLanguage() or "en_GB"
 local chosen = english
 if language:match("^en") == nil then
     for _, code in ipairs(candidates(language)) do
-        local ok, found = pcall(require, "townbuilder.domain.lang." .. code)
+        local ok, found = pcall(require, "townbuilder.shared.lang." .. code)
         if ok and type(found) == "table" then
             chosen = found
             break

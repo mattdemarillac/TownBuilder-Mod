@@ -1,13 +1,13 @@
 -- Copyright (C) 2026 Matthew de Marillac. GPL-3.0-or-later, see LICENSE.
 
--- ports/internal/towns.lua: towns learned as your buildings load, their facts, your faction and positions, and the census of who is
+-- infrastructure/towns.lua: towns learned as your buildings load, their facts, your faction and positions, and the census of who is
 -- in a town.
 local root = assert(arg[1]); package.path = (arg[0]:match("^(.*)/unit/[^/]*$")) .. "/?.lua;" .. package.path
 local t = require("t")
 local w = require("world")(root)
 local mock = w.mock
 
-local towns = require("townbuilder.ports.internal.towns")
+local towns = require("townbuilder.infrastructure.towns")
 towns.install()
 
 -- ------------------------------------------------------------------ the player

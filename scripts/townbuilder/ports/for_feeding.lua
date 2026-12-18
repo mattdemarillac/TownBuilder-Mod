@@ -9,7 +9,7 @@ local feeding = {}
 
 if type(townbuilder) == "table" and type(townbuilder.setFoodTowns) == "function" then
     function feeding.setFoodTowns(townIds)
-        local towns = require("townbuilder.ports.internal.towns")
+        local towns = require("townbuilder.infrastructure.towns")
         local sites = {}
         for _, id in ipairs(townIds) do
             local town = towns.townObject(id)

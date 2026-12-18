@@ -3,12 +3,12 @@
 -- Port internals (KenshiLua): running an event (the bailiff) as a game campaign. The domain decides when, where and with which race (events.lua); this
 -- makes the records and dialogue objects, starts the faction's campaign, holds it at the town and reads its phase.
 
-local log = require("townbuilder.domain.log")
-local hooks = require("townbuilder.ports.internal.hooks")
-local describe = require("townbuilder.ports.internal.describe")
-local records = require("townbuilder.ports.internal.records")
-local towns = require("townbuilder.ports.internal.towns")
-local util = require("townbuilder.domain.util")
+local log = require("townbuilder.shared.log")
+local hooks = require("townbuilder.infrastructure.hooks")
+local describe = require("townbuilder.infrastructure.describe")
+local records = require("townbuilder.infrastructure.records")
+local towns = require("townbuilder.infrastructure.towns")
+local util = require("townbuilder.shared.util")
 
 local dbg = log.dbg
 local campaigns = {}

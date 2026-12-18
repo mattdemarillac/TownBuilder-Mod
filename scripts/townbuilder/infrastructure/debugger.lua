@@ -14,9 +14,9 @@
 --   d.untap("Event::name") / d.taps()
 --   d.fields(obj) / d.methods(obj)               plain lists
 
-local config = require("townbuilder.domain.config")
-local log = require("townbuilder.domain.log")
-local hooks = require("townbuilder.ports.internal.hooks")
+local config = require("townbuilder.shared.config")
+local log = require("townbuilder.shared.log")
+local hooks = require("townbuilder.infrastructure.hooks")
 hooks.module("ports.debugger")
 
 local OUT = "TownBuilder_probe_out.log"

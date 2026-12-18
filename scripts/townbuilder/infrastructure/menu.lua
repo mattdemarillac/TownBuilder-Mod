@@ -3,12 +3,12 @@
 -- Port internals (KenshiLua): the in-game settings window (KenshiLua MyGUI). F8 toggles it; each option button flips one option in config and saves it
 -- to TownBuilder_settings.txt. The Meitou build has its own menu (Settings > Mods), see meitou/.
 
-local config = require("townbuilder.domain.config")
-local log = require("townbuilder.domain.log")
-local hooks = require("townbuilder.ports.internal.hooks")
+local config = require("townbuilder.shared.config")
+local log = require("townbuilder.shared.log")
+local hooks = require("townbuilder.infrastructure.hooks")
 hooks.module("ports.menu")
-local util = require("townbuilder.domain.util")
-local texts = require("townbuilder.domain.texts")
+local util = require("townbuilder.shared.util")
+local texts = require("townbuilder.shared.texts")
 
 ---@type MyGUI.Window|nil
 local window = nil

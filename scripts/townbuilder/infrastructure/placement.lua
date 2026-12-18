@@ -4,12 +4,12 @@
 -- (TownBuilderNative.dll) that let a plain click place a building inside a town: the plugin asks, the domain answers (port for_placing,
 -- question "placement"), the plugin applies it.
 
-local log = require("townbuilder.domain.log")
-local hooks = require("townbuilder.ports.internal.hooks")
+local log = require("townbuilder.shared.log")
+local hooks = require("townbuilder.infrastructure.hooks")
 hooks.module("ports.placement")
-local util = require("townbuilder.domain.util")
-local describe = require("townbuilder.ports.internal.describe")
-local state = require("townbuilder.ports.internal.state")
+local util = require("townbuilder.shared.util")
+local describe = require("townbuilder.infrastructure.describe")
+local state = require("townbuilder.infrastructure.state")
 local placing = require("townbuilder.ports.for_placing")
 
 local on, dbg, trace = hooks.on, log.dbg, log.trace

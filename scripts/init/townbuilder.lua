@@ -1,27 +1,21 @@
 -- Copyright (C) 2026 Matthew de Marillac. GPL-3.0-or-later, see LICENSE.
 
 -- TownBuilder: build inside existing towns, without creating a player outpost.
--- Entry point. Hexagonal, all under scripts/townbuilder/ (ARCHITECTURE.md):
---   domain/   the rules and settings; it reaches the game only through the ports
---     config     settings
---     log        trace file, log, on-screen messages
---     util       time and distance helpers
---     texts      everything the player reads (lang/*.lua)
---     placement  the placement rules: click placement inside towns, joining a town instead of founding an outpost
---     notices    placement tip and "you are in <town>" messages
---     events     event framework (events/*.lua; the bailiff): when, where, outcomes
---     food       which towns you build in count for the game's food-run rule (where the game offers it)
---     probe      developer probe file (Developer mode)
---   ports/    the interface to the game, named for what each is for (for_*.lua), written on KenshiLua's API and the native plugin's
---             TownBuilder_* functions and events. Those are the definitions: the original game has them, MeitouClient's C# mod provides
---             the same. ports/internal/ holds the KenshiLua code behind them (towns, campaigns, records, the outpost fix, the F8 menu).
+-- Entry point. The scripts are layered (ARCHITECTURE.md), all under scripts/townbuilder/:
+--   domain/          the rules, pure: no game, no ports (placement, visits, the events in events/)
+--   application/     the use cases: they drive the rules through the ports (placement answers, notices, the event scheduler, food,
+--                    the developer probe)
+--   ports/           for_*.lua: the interface to the game, written on KenshiLua's API and the native plugin's TownBuilder_* functions
+--                    and events. Those are the definitions: the original game has them, MeitouClient's C# mod provides the same
+--   infrastructure/  the KenshiLua code behind the ports (towns, campaigns, records, the outpost fix, the F8 menu, the debugger)
+--   shared/          used by every layer: settings (config), log, texts and lang/, time and distance helpers (util)
 
-local log = require("townbuilder.domain.log")
+local log = require("townbuilder.shared.log")
 log.start()
 
--- the domain; if a module fails, say so loudly and carry on with the rest
+-- the use cases; if a module fails, say so loudly and carry on with the rest
 for _, name in ipairs({ "placement", "notices", "events", "food", "probe" }) do
-    local ok, err = pcall(require, "townbuilder.domain." .. name)
+    local ok, err = pcall(require, "townbuilder.application." .. name)
     if not ok then
         log.dbg("FAILED to load module '" .. name .. "': " .. tostring(err))
     end

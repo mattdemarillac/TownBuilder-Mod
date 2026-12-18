@@ -1,6 +1,6 @@
 -- Copyright (C) 2026 Matthew de Marillac. GPL-3.0-or-later, see LICENSE.
 
--- Driving port: the game asks the domain about placing a building, and the domain answers (domain/placement.lua).
+-- Driving port: the game asks the domain about placing a building, and the domain answers (application/placement.lua).
 --
 --   answer(question, fn)   fn(towns) answers the question; one handler per question:
 --     "placement" -> allow, force   may a click place where the game says "too close to a town"?
@@ -12,7 +12,7 @@
 -- TownBuilder_PlacementCandidate and TownBuilder_JoinCandidate ask, TownBuilder_setAllow and TownBuilder_setJoin answer
 -- (internal/placement.lua). Where the game creates an outpost anyway, the outpost fix asks "join" and moves the building (internal/outpost.lua).
 
-local hooks = require("townbuilder.ports.internal.hooks")
+local hooks = require("townbuilder.infrastructure.hooks")
 
 local placing = {}
 local answers = {}
@@ -31,8 +31,8 @@ function placing.ask(question, towns)
 end
 
 function placing.install()
-    require("townbuilder.ports.internal.placement")
-    require("townbuilder.ports.internal.outpost")
+    require("townbuilder.infrastructure.placement")
+    require("townbuilder.infrastructure.outpost")
 end
 
 return placing

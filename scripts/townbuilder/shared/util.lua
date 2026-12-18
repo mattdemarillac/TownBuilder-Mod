@@ -1,6 +1,6 @@
 -- Copyright (C) 2026 Matthew de Marillac. GPL-3.0-or-later, see LICENSE.
 
--- Small helpers for the domain: time and distances. Nothing here reads a game object (those helpers are in ports/internal/describe.lua).
+-- Small helpers for the domain: time and distances. Nothing here reads a game object (those helpers are in infrastructure/describe.lua).
 
 local util = {}
 

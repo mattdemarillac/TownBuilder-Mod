@@ -2,7 +2,7 @@
 
 -- Logging: the trace file, the log and on-screen messages. Part of the domain: it reaches the game only through a port (for_telling_the_player).
 
-local config = require("townbuilder.domain.config")
+local config = require("townbuilder.shared.config")
 
 local log = {}
 

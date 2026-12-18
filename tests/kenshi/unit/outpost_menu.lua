@@ -7,7 +7,7 @@ local t = require("t")
 local w = require("world")(root)
 local mock = w.mock
 w.load()
-local config = require("townbuilder.domain.config")
+local config = require("townbuilder.shared.config")
 
 local function exists(name)
     local f = io.open(name, "r")

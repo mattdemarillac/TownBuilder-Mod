@@ -3,10 +3,10 @@
 -- Port internals (KenshiLua): quiet ownership logging: import events, a summary of who owns the loaded buildings after an import,
 -- and faction *changes* of buildings. Diagnostic only; it changes nothing.
 
-local log = require("townbuilder.domain.log")
-local hooks = require("townbuilder.ports.internal.hooks")
+local log = require("townbuilder.shared.log")
+local hooks = require("townbuilder.infrastructure.hooks")
 hooks.module("ports.ownership")
-local util = require("townbuilder.domain.util")
+local util = require("townbuilder.shared.util")
 
 local on, dbg = hooks.on, log.dbg
 

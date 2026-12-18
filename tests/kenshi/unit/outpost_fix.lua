@@ -8,7 +8,7 @@ local t = require("t")
 local w = require("world")(root)
 local mock = w.mock
 w.load()
-local config = require("townbuilder.domain.config")
+local config = require("townbuilder.shared.config")
 local you, bast = w.you, w.bast
 local townList = mock.townList
 
@@ -112,7 +112,7 @@ mock.building("Fort Wall", "wall-record", you, fort, 1500, 1500)
 outpost, list, from = place(1500, 1500, { existing = fort })
 t.ok(alive(fort) and not destroyedSince(from), "your own outpost with other buildings is never destroyed")
 t.ok(not t.effect(mock, "changeTown", from), "and nothing is moved out of it")
-t.eq(#require("townbuilder.ports.internal.state").pendingBuildings, 0, "the building was never pending")
+t.eq(#require("townbuilder.infrastructure.state").pendingBuildings, 0, "the building was never pending")
 
 -- 3. the town found for the building is the very town it stands in (the game reports it as a real town): NOT touched
 local saved = townList.getNearestWithinItsRadius
@@ -235,7 +235,7 @@ outpost, list, from = place(1140, 1140, { before = function(buildings)
 end })
 t.ok(t.traced("fix error: ") and t.traced("freed building"), "a fix that raises is logged")
 t.ok(alive(outpost) and alive(bast) and not destroyedSince(from), "and destroys nothing")
-t.eq(#require("townbuilder.ports.internal.state").placements, 0, "the confirm is used up")
+t.eq(#require("townbuilder.infrastructure.state").placements, 0, "the confirm is used up")
 
 -- a building whose name can't be read as it loads, and a faction that can't be read: logged, nothing else
 outpost, list, from = place(1150, 1150, { buildings = { function(o, x, z)

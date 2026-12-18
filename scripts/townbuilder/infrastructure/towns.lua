@@ -4,10 +4,10 @@
 -- buildings, so they are learned as buildings load; that, and reading the towns, factions and characters, is this module. The domain
 -- gets plain facts from it (for_reading_the_world.playerTowns, for_reading_the_world.census) and decides everything.
 
-local log = require("townbuilder.domain.log")
-local hooks = require("townbuilder.ports.internal.hooks")
-local describe = require("townbuilder.ports.internal.describe")
-local util = require("townbuilder.domain.util")
+local log = require("townbuilder.shared.log")
+local hooks = require("townbuilder.infrastructure.hooks")
+local describe = require("townbuilder.infrastructure.describe")
+local util = require("townbuilder.shared.util")
 
 local dbg = log.dbg
 local towns = {}

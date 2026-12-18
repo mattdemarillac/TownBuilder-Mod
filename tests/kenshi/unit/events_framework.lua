@@ -1,13 +1,13 @@
 -- Copyright (C) 2026 Matthew de Marillac. GPL-3.0-or-later, see LICENSE.
 
--- domain/events.lua against fake ports: the choice of town, every reason a visit does not start, the start, the outcomes seen, holding
+-- application/events.lua against fake ports: the choice of town, every reason a visit does not start, the start, the outcomes seen, holding
 -- the visit at the town and finishing it.
 local root = assert(arg[1]); package.path = (arg[0]:match("^(.*)/unit/[^/]*$")) .. "/?.lua;" .. package.path
 local t = require("t")
 local w = require("world")(root)
 local mock = w.mock
 
-local config = require("townbuilder.domain.config")
+local config = require("townbuilder.shared.config")
 
 -- ------------------------------------------------------------------ the fake ports
 local W -- what the world says
@@ -42,8 +42,8 @@ package.loaded["townbuilder.ports.for_holding_events"] = {
 }
 
 local function fresh()
-    package.loaded["townbuilder.domain.events"] = nil
-    return require("townbuilder.domain.events")
+    package.loaded["townbuilder.application.events"] = nil
+    return require("townbuilder.application.events")
 end
 
 local function town(name, fields)

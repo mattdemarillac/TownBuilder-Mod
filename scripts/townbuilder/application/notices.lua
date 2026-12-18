@@ -3,13 +3,13 @@
 -- On-screen messages while placing: a one-time tip and a "you are in <town>" notice. What is being placed, and where, comes from the
 -- game (world.placing); this decides what to say and when.
 
-local config = require("townbuilder.domain.config")
-local log = require("townbuilder.domain.log")
+local config = require("townbuilder.shared.config")
+local log = require("townbuilder.shared.log")
 local running = require("townbuilder.ports.for_running")
 local world = require("townbuilder.ports.for_reading_the_world")
 running.module("notices")
-local util = require("townbuilder.domain.util")
-local texts = require("townbuilder.domain.texts")
+local util = require("townbuilder.shared.util")
+local texts = require("townbuilder.shared.texts")
 
 local notice = { town = nil, at = -100 }
 -- the tip shows once per build-mode session

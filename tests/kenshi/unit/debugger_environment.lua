@@ -1,12 +1,12 @@
 -- Copyright (C) 2026 Matthew de Marillac. GPL-3.0-or-later, see LICENSE.
 
--- ports/internal/environment.lua: the version report in the trace file; KenshiLua.version as a function (called as a
+-- infrastructure/environment.lua: the version report in the trace file; KenshiLua.version as a function (called as a
 -- method or plain), and missing APIs logged as "?".
 local root = assert(arg[1]); package.path = (arg[0]:match("^(.*)/unit/[^/]*$")) .. "/?.lua;" .. package.path
 local t = require("t")
 require("world")(root)
 
-local environment = require("townbuilder.ports.internal.environment")
+local environment = require("townbuilder.infrastructure.environment")
 
 local function trace()
     local f = io.open("TownBuilder_trace.log", "r")

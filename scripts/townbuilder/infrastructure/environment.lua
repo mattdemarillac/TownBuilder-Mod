@@ -3,7 +3,7 @@
 -- Port internals (KenshiLua): version info for bug reports, written to both the KenshiLua log and the trace file.
 -- Every probe is wrapped, so a missing API just logs "?" instead of failing.
 
-local log = require("townbuilder.domain.log")
+local log = require("townbuilder.shared.log")
 
 local environment = {}
 

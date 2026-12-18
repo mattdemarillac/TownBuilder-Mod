@@ -5,7 +5,7 @@
 -- gd:add(name, number, ...) always lands in the int map (the float overload is never picked), so floats are
 -- assigned straight into gd.fdata instead.
 
-local log = require("townbuilder.domain.log")
+local log = require("townbuilder.shared.log")
 local dbg = log.dbg
 local records = {}
 

@@ -1,15 +1,15 @@
 -- Copyright (C) 2026 Matthew de Marillac. GPL-3.0-or-later, see LICENSE.
 
--- ports/internal/campaigns.lua: an event's records made once, the faction's campaign started with the chosen race, held at the town,
+-- infrastructure/campaigns.lua: an event's records made once, the faction's campaign started with the chosen race, held at the town,
 -- its phase read; a faction busy; relations; your money.
 local root = assert(arg[1]); package.path = (arg[0]:match("^(.*)/unit/[^/]*$")) .. "/?.lua;" .. package.path
 local t = require("t")
 local w = require("world")(root)
 local mock = w.mock
 
-local records = require("townbuilder.ports.internal.records")
-local towns = require("townbuilder.ports.internal.towns")
-local campaigns = require("townbuilder.ports.internal.campaigns")
+local records = require("townbuilder.infrastructure.records")
+local towns = require("townbuilder.infrastructure.towns")
+local campaigns = require("townbuilder.infrastructure.campaigns")
 local def = require("townbuilder.domain.events.bailiff")
 mock.bailiffSquad = def.squad
 towns.install()

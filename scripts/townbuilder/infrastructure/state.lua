@@ -2,7 +2,7 @@
 
 -- Port internals (KenshiLua): what the placement hooks and the outpost fix share (the placements we forced, the town under the preview).
 
-local util = require("townbuilder.domain.util")
+local util = require("townbuilder.shared.util")
 
 local state = {
     -- the town under the preview, looked up while the preview is alive and stored as plain text

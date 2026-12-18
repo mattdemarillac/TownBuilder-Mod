@@ -22,7 +22,7 @@ townbuilder = {
 }
 rt = { members = function(object) return rawget(object, "_members") or {} end }
 KenshiLua.enableHotReload = function() error("no reload here") end
-package.preload["townbuilder.ports.internal.debugger"] = function() error("debugger broke") end
+package.preload["townbuilder.infrastructure.debugger"] = function() error("debugger broke") end
 w.load()
 
 local developing = require("townbuilder.ports.for_developing")

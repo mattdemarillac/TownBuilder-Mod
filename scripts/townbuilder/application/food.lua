@@ -5,13 +5,13 @@
 -- have buildings count as yours for that one rule: this module says which towns, the game applies it (feeding.setFoodTowns). A game that
 -- cannot (the original game has no such hook) leaves it out.
 
-local config = require("townbuilder.domain.config")
-local log = require("townbuilder.domain.log")
+local config = require("townbuilder.shared.config")
+local log = require("townbuilder.shared.log")
 local feeding = require("townbuilder.ports.for_feeding")
 local running = require("townbuilder.ports.for_running")
 local world = require("townbuilder.ports.for_reading_the_world")
 running.module("food")
-local util = require("townbuilder.domain.util")
+local util = require("townbuilder.shared.util")
 
 if type(feeding.setFoodTowns) ~= "function" then
     return {}

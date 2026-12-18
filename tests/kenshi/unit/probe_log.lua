@@ -20,7 +20,7 @@ local function write(name, text)
 end
 
 -- ---------------------------------------------------------------- config
-local config = require("townbuilder.domain.config")
+local config = require("townbuilder.shared.config")
 t.eq(config.MENU_KEY, 67, "MENU_KEY from the settings file")
 t.eq(config.BAILIFF, true, "a menu option from the settings file")
 t.eq(config.DEV_MODE, true, "spaces around key and value are allowed")
@@ -39,15 +39,15 @@ t.eq(config.save(), false, "a file that cannot be written: save says so")
 
 -- no settings file: the defaults
 os.remove("TownBuilder_settings.txt")
-package.loaded["townbuilder.domain.config"] = nil
-local defaults = require("townbuilder.domain.config")
+package.loaded["townbuilder.shared.config"] = nil
+local defaults = require("townbuilder.shared.config")
 t.eq(defaults.MENU_KEY, 66, "no settings file: the default key")
 t.eq(defaults.BAILIFF, false, "and the default options")
-package.loaded["townbuilder.domain.config"] = config -- log.lua below shares the first copy
+package.loaded["townbuilder.shared.config"] = config -- log.lua below shares the first copy
 config.SETTINGS_FILE = "TownBuilder_settings.txt"
 
 -- ---------------------------------------------------------------- log
-local log = require("townbuilder.domain.log")
+local log = require("townbuilder.shared.log")
 config.TRACE = false
 log.trace("hidden line")
 log.dbg("hidden dbg")
@@ -102,7 +102,7 @@ t.ok(t.traced("notify: before 'hello'"), "notify leaves a breadcrumb before")
 t.ok(t.traced("notify: after ok=false err=") and t.traced("no screen for hello"), "and after, with the port's error")
 
 -- ---------------------------------------------------------------- util
-local util = require("townbuilder.domain.util")
+local util = require("townbuilder.shared.util")
 t.eq(util.distBetween({ x = 0, z = 0 }, { x = 3, z = 4 }), 5, "distance on the ground")
 t.eq(util.distBetween(nil, { x = 3, z = 4 }), nil, "a missing point: no distance")
 t.eq(util.distBetween({ x = 3, z = 4 }, nil), nil, "either one")

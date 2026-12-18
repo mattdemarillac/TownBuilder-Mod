@@ -5,12 +5,12 @@
 -- to TownBuilder_probe.lua.done. It lets a developer test ideas against a loaded save without restarting the game.
 -- It runs whatever file is there, so leave Developer mode off unless you are developing.
 
-local config = require("townbuilder.domain.config")
-local log = require("townbuilder.domain.log")
+local config = require("townbuilder.shared.config")
+local log = require("townbuilder.shared.log")
 local developing = require("townbuilder.ports.for_developing")
 local running = require("townbuilder.ports.for_running")
 running.module("probe")
-local util = require("townbuilder.domain.util")
+local util = require("townbuilder.shared.util")
 
 local PROBE, OUT = "TownBuilder_probe.lua", "TownBuilder_probe_out.log"
 local lastCheck = 0
@@ -55,7 +55,7 @@ local function runProbe(mainBar)
     -- the loaded modules, so a probe can read settings and call mod functions (require is not available here)
     local modules = { config = config, log = log, util = util }
     modules.d = (type(Events) == "table" and Events.TownBuilder_debugger) or nil
-    pcall(function() modules.events = (type(Events) == "table" and Events.TownBuilder_events) or require("townbuilder.domain.events") end) -- the live copy: require may hand back a stale one after a hot reload
+    pcall(function() modules.events = (type(Events) == "table" and Events.TownBuilder_events) or require("townbuilder.application.events") end) -- the live copy: require may hand back a stale one after a hot reload
     modules.ports = {
         world = require("townbuilder.ports.for_reading_the_world"),
         holding = require("townbuilder.ports.for_holding_events"),

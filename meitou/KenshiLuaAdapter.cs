@@ -11,7 +11,7 @@ namespace TownBuilderMeitou;
 /// The MeitouClient adapter for TownBuilder's ports (scripts/townbuilder/ports/), which are written on KenshiLua's API: this presents, under
 /// Meitou, the KenshiLua objects the ports ask for: the world, the towns, factions
 /// with their war managers, characters, records. They are built from the facts <see cref="BailiffSystem"/> publishes, and the calls that change
-/// something are queued for its serial step. Nothing here decides anything: the rules stay in the Lua domain (domain/events.lua, domain/events/bailiff.lua), which runs
+/// something are queued for its serial step. Nothing here decides anything: the rules stay in the Lua domain (application/events.lua, domain/events/bailiff.lua), which runs
 /// unchanged on both games (ARCHITECTURE.md). Runs on the UI frame, where the Lua runs.
 /// </summary>
 static class KenshiLuaAdapter
@@ -89,7 +89,7 @@ static class KenshiLuaAdapter
         });
 
         // dialogue objects: the game made them from the records the data phase registered; nothing to build or link (the native plugin's
-        // TownBuilder_createDialogue / TownBuilder_getDialogue, which ports/internal/records.lua calls)
+        // TownBuilder_createDialogue / TownBuilder_getDialogue, which infrastructure/records.lua calls)
         script.Globals["TownBuilder_getDialogue"] = Fn(args => DynValue.NewTable(Line(Arg(args, 0))));
         script.Globals["TownBuilder_createDialogue"] = Fn(args => DynValue.NewTable(Line(Arg(args, 0))));
     }
@@ -357,7 +357,7 @@ static class KenshiLuaAdapter
     }
 
     /// <summary>
-    /// A campaign as ports/internal/campaigns.lua holds it: identity and phase read from the live campaign. A request is not a campaign until the game's request
+    /// A campaign as infrastructure/campaigns.lua holds it: identity and phase read from the live campaign. A request is not a campaign until the game's request
     /// pass starts it, so until then it reads as phase 0, and one the game dropped reads as gone.
     /// </summary>
     static Table CampaignHandle(int faction, string sid, int site)

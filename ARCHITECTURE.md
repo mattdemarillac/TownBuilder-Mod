@@ -28,9 +28,23 @@ If a native call from lua can't work against C# make an adapter.
 
 | Layer | Where | Job |
 |---|---|---|
-| Lua domain | `scripts/townbuilder/domain/` | The rules and settings: placement, notices, events (the bailiff), food runs, the probe. Reaches the game only through the ports |
-| Lua ports | `scripts/townbuilder/ports/for_*.lua`, `ports/internal/` | The interface to the game, written on KenshiLua's API and the native plugin's `TownBuilder_*` functions and events. `internal/` is the KenshiLua code behind them (towns, campaigns, records, the outpost fix, the F8 menu) |
+| Domain | `scripts/townbuilder/domain/` | The rules, pure: placement, visits, the events (`events/bailiff.lua`). Facts in, answers out; no game, no ports |
+| Application | `scripts/townbuilder/application/` | The use cases: they drive the rules through the ports. Placement answers, notices, the event scheduler, food runs, the developer probe |
+| Ports | `scripts/townbuilder/ports/for_*.lua` | The interface to the game, written on KenshiLua's API and the native plugin's `TownBuilder_*` functions and events |
+| Infrastructure | `scripts/townbuilder/infrastructure/` | The KenshiLua code behind the ports: towns, census, campaigns, records, the outpost fix, the F8 menu, the debugger |
+| Shared | `scripts/townbuilder/shared/` | Used by every layer: settings (`config.lua`), `log`, `texts` + `lang/`, `util` |
 | Native plugin | `native/native.c` -> `TownBuilderNative.dll` | RE_Kenshi / KenshiLib hooks: placement click, green preview, "too close" message, `canDismantle`. Fires `TownBuilder_PlacementCandidate` and `TownBuilder_ForcedPlacement`; Lua answers with `TownBuilder_setAllow` |
+
+Each layer may require only these (`tools/lint_layers.py` fails otherwise), and only ports and infrastructure may read a game
+global (`tools/lint_globals.py`):
+
+| Layer | May require |
+|---|---|
+| domain | domain, shared |
+| application | application, domain, ports, shared |
+| ports | ports, infrastructure, shared |
+| infrastructure | infrastructure, ports, shared |
+| shared | shared, ports (log tells the player, texts reads the language) |
 
 ## Ports
 
@@ -38,14 +52,15 @@ KenshiLua is the definition. The ports are written directly on its API, its even
 `TownBuilder_*` functions and events, and they take those as correct. There are no adapters in the Lua.
 
 ```
-domain/  --calls-->  ports/for_*.lua  --KenshiLua API-->  original game: KenshiLua + TownBuilderNative.dll
-                                                          MeitouClient:  TownBuilderMeitou.dll provides the same calls
+application/  --calls-->  ports/for_*.lua  --KenshiLua API-->  original game: KenshiLua + TownBuilderNative.dll
+     |                                                        MeitouClient:  TownBuilderMeitou.dll provides the same calls
+     +--asks-->  domain/ (the rules)
 ```
 
 | Port | Kind | What it is for |
 |---|---|---|
 | `for_running` | driving | game events: `tick`, `lineSaid`, `setting`; hot-reload registration |
-| `for_placing` | driving | the game asks `placement` / `join`, the domain answers |
+| `for_placing` | driving | the game asks `placement` / `join`, the application answers with the domain's rules |
 | `for_changing_settings` | driving | the F8 menu (original game) |
 | `for_reading_the_world` | driven | day, placement preview, your towns, positions, census, faction busy, money, language |
 | `for_telling_the_player` | driven | on-screen messages |
@@ -54,7 +69,7 @@ domain/  --calls-->  ports/for_*.lua  --KenshiLua API-->  original game: KenshiL
 | `for_developing` | driven, optional | probe file, hot reload, records, diagnostics |
 
 If MeitouClient cannot provide a KenshiLua call the ports use, the C# (`meitou/KenshiLuaAdapter.cs`) changes to provide
-it. The Lua does not branch on the game. `tools/lint_globals.py` fails if a domain file reads a game global.
+it. The Lua does not branch on the game.
 
 ## How a decision flows
 
@@ -63,15 +78,16 @@ game action -> DLL hook -> Lua event (facts only) -> Lua decides -> DLL applies 
 ```
 
 Example: the game refuses a click as "too close to a town". `native.c` fires `TownBuilder_PlacementCandidate`
-with what it knows. `ports/internal/placement.lua` asks the domain through `for_placing`; `domain/placement.lua` reads
-`config.CLICK_PLACEMENT` and answers, and the port calls `TownBuilder_setAllow(...)`. The DLL
+with what it knows. `infrastructure/placement.lua` asks through `for_placing`; `application/placement.lua` answers with the rule in
+`domain/placement.lua` and `config.CLICK_PLACEMENT`, and the port calls `TownBuilder_setAllow(...)`. The DLL
 places the building or does not. The setting, and the choice, never leave Lua.
 
 ## Tests
 
-- `tools/lint.sh`: every script parses, every global is known, the domain reads no game global, and the scenario
+- `tools/lint.sh`: every script parses, every global is known, the layers keep their direction, and the scenario
   (`tests/kenshi/run.lua` against the mock KenshiLua world `tests/kenshi/mock.lua`) gives the effects in `expected.txt`.
-- `tests/kenshi/unit/*.lua`: unit tests, each in a fresh mock world (`tests/kenshi/world.lua`, assertions in `t.lua`).
+- `tests/kenshi/unit/*.lua`: unit tests, each in a fresh mock world (`tests/kenshi/world.lua`, assertions in `t.lua`); the
+  domain's rules are tested without one (`domain_rules.lua`).
 - `tests/coverage/run.sh`: runs the scenario and the unit tests with a line hook and fails below 100% of `scripts/`.
   `COVER_VERBOSE=1` lists the missed lines; `COVER_ONLY=<prefix>` runs only some unit tests.
 - `meitou/tests/port`: the real Lua in MeitouClient's real Lua sandbox, through the mod's C#.
@@ -81,14 +97,16 @@ places the building or does not. The setting, and the choice, never leave Lua.
 
 ## Settings and menu
 
-- Settings live in `scripts/townbuilder/domain/config.lua`, saved to `TownBuilder_settings.txt`.
-- The in-game menu is `scripts/townbuilder/ports/internal/menu.lua` (KenshiLua MyGUI, F8). It only flips values in `config`.
+- Settings live in `scripts/townbuilder/shared/config.lua`, saved to `TownBuilder_settings.txt`.
+- The in-game menu is `scripts/townbuilder/infrastructure/menu.lua` (KenshiLua MyGUI, F8). It only flips values in `config`.
 - The native plugin has no settings page or copy of a setting.
 
 ## Adding a feature
 
-1. Write the rule in `domain/`.
-2. Does a port already give it what it needs? Done. If not, add the function to a port, written on KenshiLua's API.
-3. If MeitouClient lacks that KenshiLua call, provide it in `meitou/KenshiLuaAdapter.cs`.
-4. If KenshiLua lacks it too, add the smallest DLL hook that exposes the missing fact or action, as an event or function. No rules.
-5. Keep offsets out of the DLL: use KenshiLib exports and headers, never addresses from the exe on disk.
+1. Write the rule in `domain/`, pure: facts in, answer out. Test it without a world (`tests/kenshi/unit/domain_rules.lua`).
+2. Write the use case in `application/`: it gets the facts from the ports and acts on the rule's answer.
+3. Does a port already give it what it needs? Done. If not, add the function to a port, written on KenshiLua's API (its
+   KenshiLua code in `infrastructure/`).
+4. If MeitouClient lacks that KenshiLua call, provide it in `meitou/KenshiLuaAdapter.cs`.
+5. If KenshiLua lacks it too, add the smallest DLL hook that exposes the missing fact or action, as an event or function. No rules.
+6. Keep offsets out of the DLL: use KenshiLib exports and headers, never addresses from the exe on disk.

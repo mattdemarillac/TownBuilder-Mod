@@ -75,7 +75,7 @@ t.eq(world.language(), nil, "language: no language line, nil")
 os.remove("settings.cfg")
 
 -- placing: a live preview within 0.3 s
-local state = require("townbuilder.ports.internal.state")
+local state = require("townbuilder.infrastructure.state")
 state.hoverAt, state.hoverName = mock.clock, "Bast"
 local placing = world.placing()
 t.eq(placing and placing.town, "Bast", "placing: the town under the preview")
@@ -90,6 +90,6 @@ t.eq(world.factionBusy("nobody"), true, "factionBusy: an unknown faction counts 
 t.eq(world.playerMoney(), 4000, "playerMoney: the pooled money")
 world.install()
 mock.fire("Building::_NV_onBuildingLoaded", mock.building("Well", "1921-gamedata.base", w.you, w.bast, 990, 1000))
-t.ok(require("townbuilder.ports.internal.towns").learned().Bast ~= nil, "install: towns are learned as buildings load")
+t.ok(require("townbuilder.infrastructure.towns").learned().Bast ~= nil, "install: towns are learned as buildings load")
 
 t.done()

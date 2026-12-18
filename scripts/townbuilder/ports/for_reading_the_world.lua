@@ -17,16 +17,16 @@
 
 local world = {}
 
-local function towns() return require("townbuilder.ports.internal.towns") end
-local function campaigns() return require("townbuilder.ports.internal.campaigns") end
+local function towns() return require("townbuilder.infrastructure.towns") end
+local function campaigns() return require("townbuilder.infrastructure.campaigns") end
 
 function world.day()
     return getGameWorld():getTimeStamp_inGameHours():getTotalDays()
 end
 
 function world.placing()
-    local state = require("townbuilder.ports.internal.state")
-    local util = require("townbuilder.domain.util")
+    local state = require("townbuilder.infrastructure.state")
+    local util = require("townbuilder.shared.util")
     -- no live preview for a moment: not placing (or just confirmed)
     if (util.now() - state.hoverAt) > 0.3 then
         return nil

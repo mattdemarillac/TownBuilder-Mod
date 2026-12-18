@@ -7,7 +7,7 @@ local t = require("t")
 local w = require("world")(root)
 local mock = w.mock
 w.load()
-local config = require("townbuilder.domain.config")
+local config = require("townbuilder.shared.config")
 
 local makeWindow = MyGUI.createWindowReal
 MyGUI.createWindowReal = function() return nil end

@@ -10,7 +10,7 @@
 -- on the shared Events table (script globals are private to each script, Events is not), and a module calls hooks.module("name") first:
 -- that removes the handlers its previous run registered, so a reload replaces a module's handlers instead of stacking a second copy.
 
-local log = require("townbuilder.domain.log")
+local log = require("townbuilder.shared.log")
 
 local hooks = {}
 

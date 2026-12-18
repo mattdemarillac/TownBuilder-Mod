@@ -1,17 +1,14 @@
 -- Copyright (C) 2026 Matthew de Marillac. GPL-3.0-or-later, see LICENSE.
 
 -- The placement rules: may a click place a building where the game says "too close to a town", and does a building placed inside a
--- town join it instead of founding an outpost. The game asks through the port for_placing (questions "placement" and "join"); the answers come
--- from the settings, so changing a rule never needs a DLL rebuilt.
+-- town join it instead of founding an outpost. Pure: given the towns around the spot and the settings, the answer.
+--   towns: { {name, radius, distance, playerOwned, nest, faction} }, or nil when the game asks only once it already knows the spot is
+--   inside such a town. settings: { CLICK_PLACEMENT, FORCE_PLACEMENT, FIX_OUTPOST } (shared/config.lua).
 
-local config = require("townbuilder.domain.config")
-local placing = require("townbuilder.ports.for_placing")
-local running = require("townbuilder.ports.for_running")
-running.module("placement")
+local placement = {}
 
 -- Whether any of the towns around the spot belongs to someone else (not yours, not a nest): only then is there anything to lift.
--- No list means the game asked only once it already knew the spot is inside such a town.
-local function foreignAround(towns)
+function placement.foreignAround(towns)
     if towns == nil then
         return true
     end
@@ -23,23 +20,20 @@ local function foreignAround(towns)
     return false
 end
 
-placing.answer("placement", function(towns)
-    if not foreignAround(towns) then
+-- May the click place here -> allow, force (skip the game's final check)
+function placement.place(towns, settings)
+    if not placement.foreignAround(towns) then
         return false, false
     end
-    return config.CLICK_PLACEMENT, config.FORCE_PLACEMENT
-end)
+    return settings.CLICK_PLACEMENT, settings.FORCE_PLACEMENT
+end
 
-placing.answer("join", function(towns)
-    if not foreignAround(towns) then
+-- Should a building placed here join the town instead of founding an outpost
+function placement.join(towns, settings)
+    if not placement.foreignAround(towns) then
         return false
     end
-    return config.FIX_OUTPOST
-end)
+    return settings.FIX_OUTPOST
+end
 
--- The game's own menu changed a value (MeitouClient's Settings > Mods holds them; the original game has the F8 menu instead).
-running.on("setting", function(key, value)
-    config[key] = value and true or false
-end)
-
-return {}
+return placement

@@ -7,7 +7,7 @@ local t = require("t")
 local w = require("world")(root)
 local mock = w.mock
 
-local config = require("townbuilder.domain.config")
+local config = require("townbuilder.shared.config")
 local OUT = "TownBuilder_probe_out.log"
 
 -- the callback docs the tap reads; the real path is outside the test folder, so io.open is pointed at a local copy
@@ -30,7 +30,7 @@ io.open = function(path, mode)
     return realOpen(path, mode)
 end
 
-local D = require("townbuilder.ports.internal.debugger")
+local D = require("townbuilder.infrastructure.debugger")
 t.eq(Events.TownBuilder_debugger, D, "the debugger is shared on Events for the probe")
 
 -- the output since the last call
@@ -237,8 +237,8 @@ t.ok(has("tap failed for Test::bad: ", output()), "tap: a failure to register is
 
 -- a reload removes the old taps
 t.ok(mock.handlerCount("Test::override") == 1, "the override tap is live before the reload")
-package.loaded["townbuilder.ports.internal.debugger"] = nil
-local D2 = require("townbuilder.ports.internal.debugger")
+package.loaded["townbuilder.infrastructure.debugger"] = nil
+local D2 = require("townbuilder.infrastructure.debugger")
 t.eq(mock.handlerCount("Test::override"), 0, "reload: old taps are switched off")
 D2.taps()
 t.eq(output(), "", "reload: no taps remain")

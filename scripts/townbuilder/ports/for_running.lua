@@ -9,7 +9,7 @@
 --                   "lineSaid" (lineId)     a dialogue line's effects ran (Dialogue::_doActions)
 --   module(name)    hot reload: a module's earlier handlers are replaced, not doubled (call it first, with the module's name)
 
-local hooks = require("townbuilder.ports.internal.hooks")
+local hooks = require("townbuilder.infrastructure.hooks")
 
 local running = {}
 

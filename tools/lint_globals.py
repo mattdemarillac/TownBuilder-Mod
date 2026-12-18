@@ -47,13 +47,18 @@ for name, where in sorted(reads.items()):
         continue
     bad += 1
     print("unknown global %-30s %s" % (name, ", ".join(sorted(where))))
-# The hexagonal boundary (ARCHITECTURE.md): the domain (scripts/townbuilder/domain/) reaches the game only through the ports
-# (scripts/townbuilder/ports/), which are written on KenshiLua's API and the native plugin's functions. A domain file may read the
-# standard library, its own globals and Events (the shared table, used only to keep state across a hot reload), nothing of the game's.
+# The layers (ARCHITECTURE.md): only ports/ and infrastructure/ reach the game. A file in domain/, application/ or shared/ may read
+# the standard library and our own globals; application/ and shared/ also Events (the shared table, used only to keep state across a
+# hot reload). The domain not even that: it is pure.
+PURE = {"domain": False, "application": True, "shared": True}  # layer -> may read Events
 for name, where in sorted(reads.items()):
-    inside = sorted(w for w in where if w.replace(os.sep, "/").startswith("scripts/townbuilder/domain/"))
-    if inside and name not in STD and name != "Events" and name not in defined:
-        bad += 1
-        print("domain reads game global %-20s %s (go through a port)" % (name, ", ".join(inside)))
-print("globals: %d read, %d unknown or read by the domain" % (len(reads), bad))
+    if name in STD or name in defined:
+        continue
+    for w in sorted(where):
+        parts = w.replace(os.sep, "/").split("/")
+        layer = parts[2] if len(parts) > 3 and parts[1] == "townbuilder" else None
+        if layer in PURE and not (name == "Events" and PURE[layer]):
+            bad += 1
+            print("%s reads game global %-20s %s (go through a port)" % (layer, name, w))
+print("globals: %d read, %d unknown or read outside ports/ and infrastructure/" % (len(reads), bad))
 sys.exit(1 if bad else 0)

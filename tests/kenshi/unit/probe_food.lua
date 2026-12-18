@@ -11,9 +11,9 @@ local calls = {}
 townbuilder = { setFoodTowns = function(sites) calls[#calls + 1] = sites end }
 w.load()
 
-local config = require("townbuilder.domain.config")
+local config = require("townbuilder.shared.config")
 local world = require("townbuilder.ports.for_reading_the_world")
-local towns = require("townbuilder.ports.internal.towns")
+local towns = require("townbuilder.infrastructure.towns")
 local feeding = require("townbuilder.ports.for_feeding")
 t.eq(type(feeding.setFoodTowns), "function", "the port offers setFoodTowns where the game does")
 
@@ -84,10 +84,10 @@ config.FOOD_RUNS = true
 -- the original game (no setFoodTowns): the port is empty and the domain registers nothing
 townbuilder = nil
 package.loaded["townbuilder.ports.for_feeding"] = nil
-package.loaded["townbuilder.domain.food"] = nil
+package.loaded["townbuilder.application.food"] = nil
 t.eq(require("townbuilder.ports.for_feeding").setFoodTowns, nil, "no game function: no port function")
 local before = mock.handlerCount("MainBarGUI::_NV_update")
-t.eq(next(require("townbuilder.domain.food")), nil, "food loads as an empty module")
+t.eq(next(require("townbuilder.application.food")), nil, "food loads as an empty module")
 t.eq(mock.handlerCount("MainBarGUI::_NV_update"), before - 1, "and its earlier tick handler is removed, no new one added")
 
 t.done()

@@ -1,13 +1,13 @@
 -- Copyright (C) 2026 Matthew de Marillac. GPL-3.0-or-later, see LICENSE.
 
--- ports/internal/ownership.lua (config.LOG_OWNERSHIP): import markers, the summary of who owns the buildings loaded after an import,
+-- infrastructure/ownership.lua (config.LOG_OWNERSHIP): import markers, the summary of who owns the buildings loaded after an import,
 -- and buildings changing faction. It only writes the trace.
 local root = assert(arg[1]); package.path = (arg[0]:match("^(.*)/unit/[^/]*$")) .. "/?.lua;" .. package.path
 local t = require("t")
 local w = require("world")(root)
 local mock = w.mock
 
-require("townbuilder.ports.internal.ownership")
+require("townbuilder.infrastructure.ownership")
 
 local function traceText()
     local f = io.open("TownBuilder_trace.log", "r")

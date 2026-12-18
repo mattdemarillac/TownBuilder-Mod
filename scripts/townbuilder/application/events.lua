@@ -6,14 +6,15 @@
 -- only through the ports (for_reading_the_world: towns, census; for_holding_events: starting and holding a visit).
 -- Vanilla rolls never pick real towns, so only these events ever start there, and vanilla towns are never raided.
 
-local config = require("townbuilder.domain.config")
-local log = require("townbuilder.domain.log")
+local config = require("townbuilder.shared.config")
+local log = require("townbuilder.shared.log")
 local holding = require("townbuilder.ports.for_holding_events")
 local running = require("townbuilder.ports.for_running")
 local world = require("townbuilder.ports.for_reading_the_world")
 running.module("events")
-local util = require("townbuilder.domain.util")
-local texts = require("townbuilder.domain.texts")
+local util = require("townbuilder.shared.util")
+local texts = require("townbuilder.shared.texts")
+local visits = require("townbuilder.domain.visits")
 
 local dbg = log.dbg
 local events = { defs = {}, state = {} }
@@ -41,26 +42,6 @@ local function today()
     return nil
 end
 
--- Whether you have one of the buildings an event requires in the town (def.requires: record ids, or names when ids cannot be read).
-local function hasRequired(def, town)
-    local need = def.requires
-    if need == nil then
-        return true
-    end
-    local seen = town.buildings or {}
-    for _, id in ipairs(need.ids or {}) do
-        if seen[id] then
-            return true
-        end
-    end
-    for _, buildingName in ipairs(need.names or {}) do
-        if seen[buildingName] then
-            return true
-        end
-    end
-    return false
-end
-
 -- The towns where you have buildings (facts from the game), each { id, name, x, z, radius, factionId, factionName, factionIsPlayer, buildings }.
 local function candidateTowns()
     local ok, found = pcall(world.playerTowns)
@@ -74,38 +55,6 @@ end
 local function playerPositions()
     local ok, list = pcall(world.playerPositions)
     return ok and type(list) == "table" and list or {}
-end
-
-local function nearPlayer(town, range)
-    for _, pos in ipairs(playerPositions()) do
-        if pos ~= nil and town.x ~= nil and util.distBetween(pos, town) <= range then
-            return true
-        end
-    end
-    return false
-end
-
--- A town another faction owns: the ones an event may come to.
-local function foreign(town)
-    return town.factionId ~= nil and not town.factionIsPlayer
-end
-
--- How many of your characters are inside the town (its radius + 300) and the distance of the closest one.
-local function playersInTown(town)
-    local radius = (type(town.radius) == "number" and town.radius or 2500) + 300
-    local count, nearest = 0, math.huge
-    for _, pos in ipairs(playerPositions()) do
-        if pos ~= nil and town.x ~= nil then
-            local d = util.distBetween(pos, town)
-            if d ~= nil then
-                nearest = math.min(nearest, d)
-                if d <= radius then
-                    count = count + 1
-                end
-            end
-        end
-    end
-    return count, nearest
 end
 
 -- ---------------------------------------------------------------- starting
@@ -189,7 +138,7 @@ local function holdVisit(entry)
     entry.stayed = entry.stayed or 0
     local last = entry.holdLast or now
     entry.holdLast = now
-    if entry.townFacts ~= nil and playersInTown(entry.townFacts) > 0 then
+    if entry.townFacts ~= nil and visits.playersInTown(entry.townFacts, playerPositions()) > 0 then
         entry.stayed = entry.stayed + (now - last)
     end
     if entry.stayed > def.staySeconds or now - entry.holdStart > 1200 then
@@ -261,25 +210,14 @@ local function pass(def, force, closing)
             return
         end
         picked = {}
-        local best, bestCount, bestDist = nil, 0, math.huge
-        for _, entry in ipairs(towns) do
-            local okE, eligible = pcall(function()
-                return foreign(entry) and hasRequired(def, entry) and nearPlayer(entry, def.range)
-            end)
-            if okE and eligible then
-                local count, dist = playersInTown(entry)
-                if count > bestCount or (count == bestCount and dist < bestDist) then
-                    best, bestCount, bestDist = entry, count, dist
-                end
-            end
-        end
+        local best = visits.pick(def, towns, playerPositions())
         if best ~= nil then
             picked = { best }
         elseif closing then
             -- nobody of yours near any town he could visit: one failure for the day (the first such town is named)
             for _, entry in ipairs(towns) do
                 local okE, eligible = pcall(function()
-                    return foreign(entry) and hasRequired(def, entry)
+                    return visits.foreign(entry) and visits.hasRequired(def, entry)
                 end)
                 if okE and eligible then
                     dayDone[def.id] = noons
@@ -292,7 +230,7 @@ local function pass(def, force, closing)
     end
     for _, entry in ipairs(picked) do
         local okTown, reason = pcall(function()
-            if not foreign(entry) then
+            if not visits.foreign(entry) then
                 return "town is yours"
             end
             local key = def.id .. "|" .. entry.name

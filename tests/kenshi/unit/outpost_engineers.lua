@@ -7,7 +7,7 @@ local t = require("t")
 local w = require("world")(root)
 local mock = w.mock
 w.load()
-local config = require("townbuilder.domain.config")
+local config = require("townbuilder.shared.config")
 local you, bast, ada = w.you, w.bast, w.engineer
 
 local function count(text, from)

@@ -1,13 +1,13 @@
 -- Copyright (C) 2026 Matthew de Marillac. GPL-3.0-or-later, see LICENSE.
 
--- Placing: the placement rules (domain/placement.lua) as the native plugin asks them (internal/placement.lua), with and without
--- the towns around the spot; the refusal report; and the on-screen notices (domain/notices.lua).
+-- Placing: the placement rules (application/placement.lua) as the native plugin asks them (internal/placement.lua), with and without
+-- the towns around the spot; the refusal report; and the on-screen notices (application/notices.lua).
 local root = assert(arg[1]); package.path = (arg[0]:match("^(.*)/unit/[^/]*$")) .. "/?.lua;" .. package.path
 local t = require("t")
 local w = require("world")(root)
 local mock = w.mock
 w.load()
-local config = require("townbuilder.domain.config")
+local config = require("townbuilder.shared.config")
 
 local function messages(from)
     local list = {}

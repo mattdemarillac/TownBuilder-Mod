@@ -1,13 +1,13 @@
 -- Copyright (C) 2026 Matthew de Marillac. GPL-3.0-or-later, see LICENSE.
 
--- ports/internal/records.lua: game-data records from Lua specs (made, reused and updated, registered by hand when createNewData does
+-- infrastructure/records.lua: game-data records from Lua specs (made, reused and updated, registered by hand when createNewData does
 -- not), and the native plugin's dialogue objects.
 local root = assert(arg[1]); package.path = (arg[0]:match("^(.*)/unit/[^/]*$")) .. "/?.lua;" .. package.path
 local t = require("t")
 local w = require("world")(root)
 local mock = w.mock
 
-local records = require("townbuilder.ports.internal.records")
+local records = require("townbuilder.infrastructure.records")
 local gamedata = getGameWorld().gamedata
 local realCreate, realGet, realAdd = gamedata.createNewData, gamedata.getData, gamedata.addNewData
 

@@ -8,7 +8,7 @@ local t = require("t")
 local w = require("world")(root, { settings = "MENU_KEY=66\nDEV_MODE=true\n" })
 local mock = w.mock
 w.load()
-local config = require("townbuilder.domain.config")
+local config = require("townbuilder.shared.config")
 t.eq(config.DEV_MODE, true, "the saved settings turn Developer mode on")
 
 local PROBE, OUT = "TownBuilder_probe.lua", "TownBuilder_probe_out.log"

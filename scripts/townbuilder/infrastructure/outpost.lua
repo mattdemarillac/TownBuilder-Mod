@@ -8,15 +8,15 @@
 -- HARD RULE: never call townList:destroy on anything but the outpost THIS placement just created. Every step
 -- below is guarded for that (one fix per placement, only the building we placed, name/position checks).
 
-local config = require("townbuilder.domain.config")
-local log = require("townbuilder.domain.log")
-local hooks = require("townbuilder.ports.internal.hooks")
+local config = require("townbuilder.shared.config")
+local log = require("townbuilder.shared.log")
+local hooks = require("townbuilder.infrastructure.hooks")
 hooks.module("ports.outpost")
-local util = require("townbuilder.domain.util")
-local describe = require("townbuilder.ports.internal.describe")
-local towns = require("townbuilder.ports.internal.towns")
-local texts = require("townbuilder.domain.texts")
-local state = require("townbuilder.ports.internal.state")
+local util = require("townbuilder.shared.util")
+local describe = require("townbuilder.infrastructure.describe")
+local towns = require("townbuilder.infrastructure.towns")
+local texts = require("townbuilder.shared.texts")
+local state = require("townbuilder.infrastructure.state")
 local placing = require("townbuilder.ports.for_placing")
 
 local on, dbg, trace = hooks.on, log.dbg, log.trace

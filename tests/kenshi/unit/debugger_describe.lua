@@ -1,12 +1,12 @@
 -- Copyright (C) 2026 Matthew de Marillac. GPL-3.0-or-later, see LICENSE.
 
--- ports/internal/describe.lua: positions and one-line summaries of towns, previews and buildings; a missing member is "?",
+-- infrastructure/describe.lua: positions and one-line summaries of towns, previews and buildings; a missing member is "?",
 -- never an error.
 local root = assert(arg[1]); package.path = (arg[0]:match("^(.*)/unit/[^/]*$")) .. "/?.lua;" .. package.path
 local t = require("t")
 local w = require("world")(root)
 
-local describe = require("townbuilder.ports.internal.describe")
+local describe = require("townbuilder.infrastructure.describe")
 
 -- a table whose every read raises
 local broken = setmetatable({}, { __index = function() error("gone") end })

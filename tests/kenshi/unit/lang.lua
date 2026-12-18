@@ -13,14 +13,14 @@ local function language(code)
     end
     f:close()
     for name in pairs(package.loaded) do
-        if name:find("^townbuilder%.domain%.texts") or name:find("^townbuilder%.domain%.lang") then
+        if name:find("^townbuilder%.shared%.texts") or name:find("^townbuilder%.shared%.lang") then
             package.loaded[name] = nil
         end
     end
-    return require("townbuilder.domain.texts")
+    return require("townbuilder.shared.texts")
 end
 
-local en = require("townbuilder.domain.lang.en")
+local en = require("townbuilder.shared.lang.en")
 -- the first key (sorted: pairs has no stable order) whose English text has {1} and no other placeholder
 local keys = {}
 for k in pairs(en) do keys[#keys + 1] = k end
@@ -34,7 +34,7 @@ assert(key, "an English text with a placeholder")
 
 for _, code in ipairs({ "de_DE", "es_ES", "fr_FR", "ja_JP", "ko_KR", "pt_BR", "ru_RU", "zh_CN" }) do
     local texts = language(code)
-    local file = require("townbuilder.domain.lang." .. code)
+    local file = require("townbuilder.shared.lang." .. code)
     local text = texts.t(key, "X")
     t.ok(text:find("X", 1, true) ~= nil and not text:find("{1}", 1, true), code .. ": the placeholder is filled")
     t.eq(text, (file[key] or en[key]):gsub("{1}", "X"), code .. ": its own text, or English where it has none")
