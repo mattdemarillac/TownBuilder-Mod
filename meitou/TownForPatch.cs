@@ -33,7 +33,7 @@ static class TownForPatch
         }
 
         // whether the site joins that town is the Lua's to say (question "join"); no Lua, an outpost as in the base game
-        if (around.Count == 0 || !HostPort.Yes(HostPort.Ask("join", around))) return true;
+        if (around.Count == 0 || !MeitouAdapter.Yes(MeitouAdapter.Ask("join", around))) return true;
 
         __result = 0;
         TownBuilderMod.Log($"site {site.Record} placed inside {around[0].Name}: joins the town, no outpost");

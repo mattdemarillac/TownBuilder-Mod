@@ -133,7 +133,7 @@ mock.run(62, 2)
 section("bailiff: your Well in Bast")
 local well = mock.building("Well", "1921-gamedata.base", you, bast, 990, 1000)
 mock.fire("Building::_NV_onBuildingLoaded", well)
-mock.bailiffSquad = require("townbuilder.events.bailiff").squad
+mock.bailiffSquad = require("townbuilder.domain.events.bailiff").squad
 section("bailiff: day 4 noon (not a visit day)")
 mock.days = 4.52
 mock.run(4, 2)
@@ -141,7 +141,7 @@ section("bailiff: day 5 noon")
 mock.days = 5.52
 mock.run(4, 2)
 section("bailiff: he arrives and announces")
-local def = require("townbuilder.events.bailiff")
+local def = require("townbuilder.domain.events.bailiff")
 local announced
 for sid, tag in pairs(def.tracks) do
     if tag == "announced" then announced = sid end

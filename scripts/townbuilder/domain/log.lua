@@ -1,8 +1,8 @@
 -- Copyright (C) 2026 Matthew de Marillac. GPL-3.0-or-later, see LICENSE.
 
--- Logging: the trace file, the log and on-screen messages. Part of the core: it reaches the game only through the host (host.notify).
+-- Logging: the trace file, the log and on-screen messages. Part of the domain: it reaches the game only through a port (for_telling_the_player).
 
-local config = require("townbuilder.config")
+local config = require("townbuilder.domain.config")
 
 local log = {}
 
@@ -36,11 +36,11 @@ function log.dbg(msg)
     log.trace(msg)
 end
 
--- On-screen message (through the host), with before/after breadcrumbs to pinpoint a crash.
+-- On-screen message (through the port), with before/after breadcrumbs to pinpoint a crash.
 function log.notify(msg)
     log.trace("notify: before '" .. msg .. "'")
     local ok, err = pcall(function()
-        require("townbuilder.host").notify(msg)
+        require("townbuilder.ports.for_telling_the_player").notify(msg)
     end)
     log.trace("notify: after ok=" .. tostring(ok) .. (ok and "" or (" err=" .. tostring(err))))
 end

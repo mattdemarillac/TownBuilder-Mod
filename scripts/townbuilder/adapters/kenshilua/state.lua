@@ -1,8 +1,8 @@
 -- Copyright (C) 2026 Matthew de Marillac. GPL-3.0-or-later, see LICENSE.
 
--- Kenshi adapter: what the placement hooks and the outpost fix share (the placements we forced, the town under the preview).
+-- KenshiLua adapter: what the placement hooks and the outpost fix share (the placements we forced, the town under the preview).
 
-local util = require("townbuilder.util")
+local util = require("townbuilder.domain.util")
 
 local state = {
     -- the town under the preview, looked up while the preview is alive and stored as plain text

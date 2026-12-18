@@ -164,6 +164,6 @@ static class DiagnosticReport
     static void Say(string text)
     {
         TownBuilderMod.Log(text);
-        HostSystem.Enqueue((world, _) => world.Post(text));
+        WorldSnapshotSystem.Enqueue((world, _) => world.Post(text));
     }
 }

@@ -1,6 +1,6 @@
 -- Copyright (C) 2026 Matthew de Marillac. GPL-3.0-or-later, see LICENSE.
 
--- Kenshi adapter: positions and readable descriptions of KenshiLua objects (towns, previews, buildings), for the adapter and its logs.
+-- KenshiLua adapter: positions and readable descriptions of KenshiLua objects (towns, previews, buildings), for the adapter and its logs.
 -- Every probe of the game API is wrapped in pcall, so a missing member logs "?" instead of failing.
 
 local describe = {}

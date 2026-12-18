@@ -1,13 +1,13 @@
 -- Copyright (C) 2026 Matthew de Marillac. GPL-3.0-or-later, see LICENSE.
 
--- Kenshi adapter: the towns where you have buildings, and who is in them. The game's town list does not say where the player has
--- buildings, so they are learned as buildings load; that, and reading the towns, factions and characters, is this module. The core
--- gets plain facts from it (host.playerTowns, host.census) and decides everything.
+-- KenshiLua adapter: the towns where you have buildings, and who is in them. The game's town list does not say where the player has
+-- buildings, so they are learned as buildings load; that, and reading the towns, factions and characters, is this module. The domain
+-- gets plain facts from it (for_reading_the_world.playerTowns, for_reading_the_world.census) and decides everything.
 
-local log = require("townbuilder.log")
+local log = require("townbuilder.domain.log")
 local hooks = require("townbuilder.adapters.hooks")
-local describe = require("townbuilder.adapters.kenshi.describe")
-local util = require("townbuilder.util")
+local describe = require("townbuilder.adapters.kenshilua.describe")
+local util = require("townbuilder.domain.util")
 
 local dbg = log.dbg
 local towns = {}
@@ -20,7 +20,7 @@ shared.TownBuilder_playerBuildings = shared.TownBuilder_playerBuildings or {} --
 local playerTowns = shared.TownBuilder_playerTowns
 local playerBuildings = shared.TownBuilder_playerBuildings
 
--- name -> town object and faction name -> faction object, from the last playerTowns(): the ids the core hands back are names
+-- name -> town object and faction name -> faction object, from the last playerTowns(): the ids the domain hands back are names
 local townObjects, factionObjects = {}, {}
 
 -- The towns learned so far: name -> TownBase (or true when only the name is known). For the outpost fix's builder checks.
@@ -29,7 +29,7 @@ function towns.learned()
 end
 
 function towns.install()
-    hooks.module("kenshi.towns")
+    hooks.module("kenshilua.towns")
     local buildingReads = 0
     hooks.on("Building::_NV_onBuildingLoaded", function(self)
         local ok, name, townObj = pcall(function()
@@ -95,7 +95,7 @@ end
 -- ------------------------------------------------------------------ the towns
 local loggedTown = {}
 
--- host.playerTowns(): the towns where you have buildings ('Your Outpost', the game's temporary town around a fresh placement, never is one)
+-- for_reading_the_world.playerTowns(): the towns where you have buildings ('Your Outpost', the game's temporary town around a fresh placement, never is one)
 function towns.playerTowns()
     local found = {}
     local okAll, errAll = pcall(function()

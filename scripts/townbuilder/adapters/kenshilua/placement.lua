@@ -1,16 +1,16 @@
 -- Copyright (C) 2026 Matthew de Marillac. GPL-3.0-or-later, see LICENSE.
 
--- Kenshi adapter: build-mode hooks. The town under the preview (for host.placing), and the events from the native plugin
--- (TownBuilderNative.dll) that let a plain click place a building inside a town: the plugin asks, the core answers (host question
--- "placement"), the plugin applies it.
+-- KenshiLua adapter: build-mode hooks. The town under the preview (for for_reading_the_world.placing), and the events from the native plugin
+-- (TownBuilderNative.dll) that let a plain click place a building inside a town: the plugin asks, the domain answers (port for_placing,
+-- question "placement"), the plugin applies it.
 
-local log = require("townbuilder.log")
+local log = require("townbuilder.domain.log")
 local hooks = require("townbuilder.adapters.hooks")
-hooks.module("kenshi.placement")
-local util = require("townbuilder.util")
-local describe = require("townbuilder.adapters.kenshi.describe")
-local state = require("townbuilder.adapters.kenshi.state")
-local host = require("townbuilder.host")
+hooks.module("kenshilua.placement")
+local util = require("townbuilder.domain.util")
+local describe = require("townbuilder.adapters.kenshilua.describe")
+local state = require("townbuilder.adapters.kenshilua.state")
+local adapter = require("townbuilder.adapters.kenshilua")
 
 local on, dbg, trace = hooks.on, log.dbg, log.trace
 
@@ -41,16 +41,16 @@ on("PreviewBuilding::_NV_placementVerification", function(self, defaultVal)
     return nil
 end)
 
--- Events fired by the native plugin (TownBuilderNative.dll), which hooks what Lua cannot reach. The rules live in the core, so changing
+-- Events fired by the native plugin (TownBuilderNative.dll), which hooks what Lua cannot reach. The rules live in the domain, so changing
 -- them never needs a rebuild of the DLL.
 
 -- A preview that nothing physically blocks except "too close to a town": may a click place it? The plugin only asks once it knows the
--- spot is inside a town, so the core gets no town list. The answer goes back through the native function TownBuilder_setAllow.
+-- spot is inside a town, so the domain gets no town list. The answer goes back through the native function TownBuilder_setAllow.
 on("TownBuilder_PlacementCandidate", function(preview, leftUp, insideTown, blue)
     log.traceFirst("candidate", "event: PlacementCandidate (leftUp=" .. tostring(leftUp) .. " insideTown="
         .. tostring(insideTown) .. " blue=" .. tostring(blue) .. ")")
     if type(TownBuilder_setAllow) == "function" then
-        local allow, force = host.ask("placement")
+        local allow, force = adapter.ask("placement")
         TownBuilder_setAllow(allow == true, force == true)
     end
 end)

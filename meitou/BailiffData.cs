@@ -7,13 +7,13 @@ using MoonSharp.Interpreter;
 namespace TownBuilderMeitou;
 
 /// <summary>
-/// The bailiff's game data (dialogue, lines, actions, squad, campaign). The Lua file scripts/townbuilder/events/bailiff.lua holds them as plain
+/// The bailiff's game data (dialogue, lines, actions, squad, campaign). The Lua file scripts/townbuilder/domain/events/bailiff.lua holds them as plain
 /// tables, the same ones the native build turns into records at run time; Meitou only takes records in its data phase, before any Lua host
 /// exists, so this reads the same tables with a throwaway script and queues them as records. No bailiff logic is here.
 /// </summary>
 internal static class BailiffData
 {
-    const string File = "scripts/townbuilder/events/bailiff.lua";
+    const string File = "scripts/townbuilder/domain/events/bailiff.lua";
 
     /// <summary>
     /// Facts about the records made here, for the Lua adapter (TownBuilder_campaignSquad, TownBuilder_raceVariant): a campaign's first squad
@@ -45,7 +45,7 @@ internal static class BailiffData
 
     /// <summary>
     /// What the bailiff file asks of the shared Lua before the game's Lua host exists: <c>require</c> of the mod's own modules (texts.lua and
-    /// its language files), and the two port functions texts.lua reaches through host.lua for the language.
+    /// its language files), and the two adapter functions texts.lua reaches through the port for_reading_the_world for the language.
     /// </summary>
     static void Shared(Script script, string scriptsFolder)
     {
@@ -61,10 +61,10 @@ internal static class BailiffData
             var result = script.DoString(System.IO.File.ReadAllText(path), null, name);
             return loaded[name] = result.IsNil() ? DynValue.True : result;
         });
-        var port = new Table(script);
-        port["host"] = DynValue.NewCallback((_, _) => DynValue.NewString("meitou"));
-        port["language"] = DynValue.NewCallback((_, _) => DynValue.NewString(HostPort.Language));
-        script.Globals["townbuilder"] = port;
+        var adapter = new Table(script);
+        adapter["host"] = DynValue.NewCallback((_, _) => DynValue.NewString("meitou"));
+        adapter["language"] = DynValue.NewCallback((_, _) => DynValue.NewString(MeitouAdapter.Language));
+        script.Globals["townbuilder"] = adapter;
     }
 
     /// <summary>

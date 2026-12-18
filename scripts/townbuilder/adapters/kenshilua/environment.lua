@@ -1,9 +1,9 @@
 -- Copyright (C) 2026 Matthew de Marillac. GPL-3.0-or-later, see LICENSE.
 
--- Kenshi adapter: version info for bug reports, written to both the KenshiLua log and the trace file.
+-- KenshiLua adapter: version info for bug reports, written to both the KenshiLua log and the trace file.
 -- Every probe is wrapped, so a missing API just logs "?" instead of failing.
 
-local log = require("townbuilder.log")
+local log = require("townbuilder.domain.log")
 
 local environment = {}
 

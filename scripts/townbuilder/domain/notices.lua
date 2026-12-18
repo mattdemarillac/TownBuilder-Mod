@@ -1,27 +1,28 @@
 -- Copyright (C) 2026 Matthew de Marillac. GPL-3.0-or-later, see LICENSE.
 
 -- On-screen messages while placing: a one-time tip and a "you are in <town>" notice. What is being placed, and where, comes from the
--- host (host.placing); this decides what to say and when.
+-- game (world.placing); this decides what to say and when.
 
-local config = require("townbuilder.config")
-local log = require("townbuilder.log")
-local host = require("townbuilder.host")
-host.module("notices")
-local util = require("townbuilder.util")
-local texts = require("townbuilder.texts")
+local config = require("townbuilder.domain.config")
+local log = require("townbuilder.domain.log")
+local running = require("townbuilder.ports.for_running")
+local world = require("townbuilder.ports.for_reading_the_world")
+running.module("notices")
+local util = require("townbuilder.domain.util")
+local texts = require("townbuilder.domain.texts")
 
 local notice = { town = nil, at = -100 }
 -- the tip shows once per build-mode session
 local hintShown, lastActive = false, -100
 
-host.on("tick", function()
+running.on("tick", function()
     -- the tips talk about clicking to place inside a town: only true while click placement is on
     if not config.SHOW_TOWN_NOTICE or not config.CLICK_PLACEMENT then
         return
     end
     log.traceFirst("tick", "hook: tick fired (notice handler)", 2)
     local now = util.now()
-    local placing = host.placing()
+    local placing = world.placing()
     if placing == nil then
         notice.town = nil
         -- left build mode: the tip shows again next time

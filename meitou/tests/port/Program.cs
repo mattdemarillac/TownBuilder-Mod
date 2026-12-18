@@ -1,5 +1,5 @@
 // Runs TownBuilder's real Lua (scripts/) in MeitouClient's Lua sandbox (MoonSharp, Lua 5.2) with the real KenshiLua prelude, through the C#
-// host port (HostPort), against a made-up snapshot of the world. Checks what the Lua asks of the world (the commands HostPort queues), the
+// MeitouClient adapter (MeitouAdapter, adapters/meitou.lua), against a made-up snapshot of the world. Checks what the Lua asks of the world (the commands MeitouAdapter queues), the
 // answers it gives, and that no Lua error happens. Exit code 0 when every check passes.
 //
 //   cd meitou && dotnet build -c Release && cd tests/port && dotnet run -c Release
@@ -37,7 +37,7 @@ harmony.CreateClassProcessor(typeof(TownBuilderMod).Assembly.GetType("TownBuilde
 var sandbox = new LuaSandbox("TownBuilder", new LuaLimits(), 1, Print, Print);
 var bridge = DispatchProxy.Create<ILuaWorldBridge, NullBridge>();
 KenshiLuaApi.Install(sandbox, "TownBuilder", root, bridge, () => ["TownBuilder"], () => true, Print);
-var script = HostPort.ScriptOf(sandbox);
+var script = MeitouAdapter.ScriptOf(sandbox);
 
 // require, as Meitou's host does it: a module from the mod's scripts folder, run once in the same script
 var required = new Dictionary<string, DynValue>();
@@ -60,23 +60,23 @@ TownBuilderMod.Settings.TaxVisits = true;
 
 // ------------------------------------------------------------------------------------------------ the world
 const int Bast = 3, Guild = 1, Player = 0;
-HostSnapshot World(double days, params HostCampaign[] campaigns) => new(
+TownBuilderSnapshot World(double days, params SnapshotCampaign[] campaigns) => new(
     days, 5000, Player, "Nameless",
-    [new HostTown("Bast", Bast, Guild, "Traders Guild", 2, 50, 4, "hiver", "Hiver", 1000, 1000, 875, ["1921-gamedata.base", "shack"])],
+    [new SnapshotTown("Bast", Bast, Guild, "Traders Guild", 2, 50, 4, "hiver", "Hiver", 1000, 1000, 875, ["1921-gamedata.base", "shack"])],
     [
-        new HostPerson(1010, 1000, Guild, false, "hiver", "Hiver"),
-        new HostPerson(1020, 1000, Guild, false, "hiver", "Hiver"),
-        new HostPerson(1030, 1000, Guild, false, "hiver", "Hiver"),
-        new HostPerson(990, 1000, Guild, false, "greenlander", "Greenlander"),
-        new HostPerson(995, 1000, 7, true, "greenlander", "Greenlander"), // an enemy: not counted
-        new HostPerson(5000, 5000, Guild, false, "shek", "Shek"),          // far away: not counted
+        new SnapshotPerson(1010, 1000, Guild, false, "hiver", "Hiver"),
+        new SnapshotPerson(1020, 1000, Guild, false, "hiver", "Hiver"),
+        new SnapshotPerson(1030, 1000, Guild, false, "hiver", "Hiver"),
+        new SnapshotPerson(990, 1000, Guild, false, "greenlander", "Greenlander"),
+        new SnapshotPerson(995, 1000, 7, true, "greenlander", "Greenlander"), // an enemy: not counted
+        new SnapshotPerson(5000, 5000, Guild, false, "shek", "Shek"),          // far away: not counted
     ],
-    [new HostPerson(1050, 1050, Player, false, "", "")],
+    [new SnapshotPerson(1050, 1050, Player, false, "", "")],
     campaigns, [], ["Nameless", "Traders Guild"]);
 
-HostSystem.Current = World(1.2);
+WorldSnapshotSystem.Current = World(1.2);
 
-var actions = (ConcurrentQueue<Action<World, PopulationSystem>>)typeof(HostSystem)
+var actions = (ConcurrentQueue<Action<World, PopulationSystem>>)typeof(WorldSnapshotSystem)
     .GetField("Actions", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!;
 int Queued()
 {
@@ -90,10 +90,18 @@ void Frames(int count, int ms = 0)
 {
     for (int i = 0; i < count; i++)
     {
-        HostPort.Frame();
+        MeitouAdapter.Frame();
         if (ms > 0) Thread.Sleep(ms);
     }
 }
+
+// ------------------------------------------------------------------------------------------------ the data phase
+// BailiffData runs the event file in a bare script before any Lua host exists; texts.lua reaches the language through the ports
+var dataErrors = new List<string>();
+var built = BailiffData.Build(File.ReadAllText(Path.Combine(scripts, "townbuilder", "domain", "events", "bailiff.lua")), scripts,
+    _ => null, () => [], dataErrors.Add, out _);
+Check(built.Count > 30 && built.Any(r => r.StringId == "NV_bailiff_campaign-TownBuilder.mod"),
+    $"the data phase builds the bailiff's records from the same file ({built.Count})");
 
 // ------------------------------------------------------------------------------------------------ load
 sandbox.Load("init/townbuilder.lua", File.ReadAllText(Path.Combine(scripts, "init", "townbuilder.lua")));
@@ -108,24 +116,24 @@ Check(sandbox.LastError is null, "frames run");
 TownFact foreign = new("Bast", 875, 100, false, false, "Traders Guild");
 TownFact nest = new("Nest", 500, 100, false, true, "Beak Things");
 TownFact mine = new("Home", 500, 100, true, false, "Nameless");
-Check(HostPort.Yes(HostPort.Ask("placement", [foreign])), "placement inside another faction's town: allowed");
-Check(!HostPort.Yes(HostPort.Ask("placement", [nest, mine])), "placement among nests and your own towns: not lifted");
-Check(HostPort.Yes(HostPort.Ask("join", [nest, foreign])), "a site inside a foreign town joins it");
-HostPort.Setting("FIX_OUTPOST", false);
-Check(!HostPort.Yes(HostPort.Ask("join", [foreign])), "...not with 'Move building to real town' off");
-HostPort.Setting("FIX_OUTPOST", true);
-HostPort.Setting("CLICK_PLACEMENT", false);
-Check(!HostPort.Yes(HostPort.Ask("placement", [foreign])), "...placement not with 'Place on click' off");
-HostPort.Setting("CLICK_PLACEMENT", true);
-Check(HostPort.Ask("nonsense", [foreign]).All(v => v.IsNil()), "an unknown question has no answer");
+Check(MeitouAdapter.Yes(MeitouAdapter.Ask("placement", [foreign])), "placement inside another faction's town: allowed");
+Check(!MeitouAdapter.Yes(MeitouAdapter.Ask("placement", [nest, mine])), "placement among nests and your own towns: not lifted");
+Check(MeitouAdapter.Yes(MeitouAdapter.Ask("join", [nest, foreign])), "a site inside a foreign town joins it");
+MeitouAdapter.Setting("FIX_OUTPOST", false);
+Check(!MeitouAdapter.Yes(MeitouAdapter.Ask("join", [foreign])), "...not with 'Move building to real town' off");
+MeitouAdapter.Setting("FIX_OUTPOST", true);
+MeitouAdapter.Setting("CLICK_PLACEMENT", false);
+Check(!MeitouAdapter.Yes(MeitouAdapter.Ask("placement", [foreign])), "...placement not with 'Place on click' off");
+MeitouAdapter.Setting("CLICK_PLACEMENT", true);
+Check(MeitouAdapter.Ask("nonsense", [foreign]).All(v => v.IsNil()), "an unknown question has no answer");
 
 // ------------------------------------------------------------------------------------------------ the bailiff
 Queued();
-HostSystem.Current = World(4.52);
+WorldSnapshotSystem.Current = World(4.52);
 Frames(3, 1100);
 Check(Queued() == 0, "day 4 noon: not a visit day, nothing asked of the world");
 
-HostSystem.Current = World(5.52);
+WorldSnapshotSystem.Current = World(5.52);
 Frames(3, 1100);
 int asked = Queued();
 Check(asked == 2, $"day 5 noon: the campaign is requested and the player told ({asked} commands)");
@@ -134,23 +142,23 @@ string visit = "NV_bailiff_campaign-TownBuilder.mod_race_hiver@" + Bast;
 Check(lines.Any(l => l.Contains(visit)), "with the Hiver copy of the campaign (the town's most common race)");
 
 // the game starts it, he arrives and announces
-var live = new HostCampaign(70, "NV_bailiff_campaign-TownBuilder.mod_race_hiver", Guild, Bast, 1, "TB Bailiff Visit");
-HostSystem.Current = World(5.55, live);
+var live = new SnapshotCampaign(70, "NV_bailiff_campaign-TownBuilder.mod_race_hiver", Guild, Bast, 1, "TB Bailiff Visit");
+WorldSnapshotSystem.Current = World(5.55, live);
 Frames(3, 1100);
-string announce = sandbox.Eval("for sid, tag in pairs(require('townbuilder.events.bailiff').tracks) do if tag == 'announced' then return sid end end").CastToString() ?? "";
+string announce = sandbox.Eval("for sid, tag in pairs(require('townbuilder.domain.events.bailiff').tracks) do if tag == 'announced' then return sid end end").CastToString() ?? "";
 Check(announce.Length > 0, "the event file tracks an announcement line");
-HostSystem.SaidLines.Enqueue(announce);
+WorldSnapshotSystem.SaidLines.Enqueue(announce);
 Frames(1);
 Check(lines.Any(l => l.Contains("outcome seen: announced")), "the announcement line is seen");
 
 // the game sends him home: held at the town
 Queued();
-HostSystem.Current = World(5.6, live with { Phase = 2 });
+WorldSnapshotSystem.Current = World(5.6, live with { Phase = 2 });
 Frames(3, 1100);
 Check(Queued() >= 1 && lines.Any(l => l.Contains("holding 'bailiff'")), "phase 2: he is held at the town");
 
 // he goes: the campaign is gone
-HostSystem.Current = World(5.7);
+WorldSnapshotSystem.Current = World(5.7);
 Frames(3, 1100);
 int after = Queued();
 Check(lines.Any(l => l.Contains("visit over")), "the visit ends when the campaign is gone");
@@ -174,7 +182,7 @@ static string FindRoot()
     throw new InvalidOperationException("the mod's folder (with scripts/init/townbuilder.lua) is not above " + AppContext.BaseDirectory);
 }
 
-/// <summary>A world bridge that answers nothing: the port does not use it.</summary>
+/// <summary>A world bridge that answers nothing: the adapter does not use it.</summary>
 public class NullBridge : DispatchProxy
 {
     protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
