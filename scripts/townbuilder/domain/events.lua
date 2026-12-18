@@ -295,9 +295,6 @@ local function pass(def, force, closing)
             if not foreign(entry) then
                 return "town is yours"
             end
-            if not force and not hasRequired(def, entry) then
-                return "none of the required buildings (a Well or its upgrades) seen there"
-            end
             local key = def.id .. "|" .. entry.name
             -- A visit that cannot happen today is told to the player. He tries again at the next midday.
             local function fail(why, reason)
@@ -305,18 +302,6 @@ local function pass(def, force, closing)
                 dayDone[def.id] = noons
                 devNotice(def.noticeFailed(entry.name, why))
                 return reason
-            end
-            if not force then
-                if handled[key] == noons then
-                    return nil
-                end
-                -- he comes, if one of your characters is near
-                if not nearPlayer(entry, def.range) then
-                    if closing then
-                        return fail(texts.t("bailiff.whyNobodyNear"), "visit failed: none of your characters were near")
-                    end
-                    return nil -- someone may still arrive before the window closes
-                end
             end
             if world.factionBusy(entry.factionId) then
                 if closing and not force then

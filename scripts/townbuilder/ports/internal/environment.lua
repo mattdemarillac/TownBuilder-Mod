@@ -56,7 +56,8 @@ function environment.report()
             if not ok or result == nil then
                 ok, result = pcall(version)
             end
-            return result
+            -- a call that failed both ways gives no version, not its error text
+            return ok and result or nil
         end
         return version or KenshiLua.VERSION
     end)

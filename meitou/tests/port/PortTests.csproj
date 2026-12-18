@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Runs TownBuilder's real Lua (scripts/) under MeitouClient's Lua sandbox (MoonSharp, Lua 5.2) through the C# host port.
+  <!-- Runs TownBuilder's real Lua (scripts/) under MeitouClient's Lua sandbox (MoonSharp, Lua 5.2) through the mod's C# (KenshiLuaAdapter: the KenshiLua API under Meitou).
        Build the mod first (dotnet build -c Release in meitou/), then: dotnet run -c Release (from this folder). -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>

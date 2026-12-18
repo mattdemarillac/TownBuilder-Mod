@@ -181,7 +181,7 @@ NOT found`). Please send that file with `TownBuilder_trace.log`.
 | `scripts/townbuilder/domain/` | the rules: `config` (settings), `log`, `util`, `texts` + `lang/`, `placement`, `notices`, `events` + `events/` (the bailiff), `food`, `probe` |
 | `scripts/townbuilder/ports/` | `for_*.lua`: the interface to the game, written on KenshiLua's API and the native plugin's functions |
 | `scripts/townbuilder/ports/internal/` | the KenshiLua code behind the ports: `hooks` (crash-guarded hook registration), `towns`, `campaigns`, `records`, `placement` (build-mode hooks, native events), `outpost` (the outpost fix: move the building, wake Engineers, delete the outpost), `menu` (F8), `debugger`, `ownership`, `environment`, `describe`, `state` |
-| `tests/kenshi/` | the scripts against a mock KenshiLua world (`tools/lint.sh` runs it) |
+| `tests/` | the mock KenshiLua world, the scenario and unit tests, and line coverage (100% required); see ARCHITECTURE.md |
 | `meitou/` | source of the MeitouClient port (`TownBuilderMod.cs`, `TownForPatch.cs`) |
 | `native/` | source of the native plugin (`native.c`, `native.def`, `build.sh`) |
 | `TownBuilderNative.dll` | the built native plugin (loaded through `RE_Kenshi.json`) |

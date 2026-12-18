@@ -67,6 +67,18 @@ with what it knows. `ports/internal/placement.lua` asks the domain through `for_
 `config.CLICK_PLACEMENT` and answers, and the port calls `TownBuilder_setAllow(...)`. The DLL
 places the building or does not. The setting, and the choice, never leave Lua.
 
+## Tests
+
+- `tools/lint.sh`: every script parses, every global is known, the domain reads no game global, and the scenario
+  (`tests/kenshi/run.lua` against the mock KenshiLua world `tests/kenshi/mock.lua`) gives the effects in `expected.txt`.
+- `tests/kenshi/unit/*.lua`: unit tests, each in a fresh mock world (`tests/kenshi/world.lua`, assertions in `t.lua`).
+- `tests/coverage/run.sh`: runs the scenario and the unit tests with a line hook and fails below 100% of `scripts/`.
+  `COVER_VERBOSE=1` lists the missed lines; `COVER_ONLY=<prefix>` runs only some unit tests.
+- `meitou/tests/port`: the real Lua in MeitouClient's real Lua sandbox, through the mod's C#.
+- `.github/workflows/test.yml` runs all of it on every push: the Lua with LuaJIT, a type check of the scripts against
+  KenshiLua's published API definitions (pinned to the Workshop version), and the Meitou harness against MeitouClient's
+  released assemblies for each listed version.
+
 ## Settings and menu
 
 - Settings live in `scripts/townbuilder/domain/config.lua`, saved to `TownBuilder_settings.txt`.

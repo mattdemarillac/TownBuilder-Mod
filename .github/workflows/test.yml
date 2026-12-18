@@ -1,0 +1,86 @@
+# Tests TownBuilder against the real things it runs on, where they can run on a CI machine:
+#   lua      the scripts under LuaJIT (KenshiLua's Lua) against the mock KenshiLua world: lint, the scenario, the unit tests,
+#            and line coverage, which must stay at 100%
+#   luals    the scripts type-checked against KenshiLua's own published definitions of its API (luals/generated/kenshilua.lua
+#            in Genpretz/KenshiLua), pinned to the KenshiLua version on the Workshop. Like wordpress-stubs: the real API's
+#            shape, since KenshiLua itself only runs inside Kenshi
+#   meitou   the mod's real Lua in MeitouClient's real Lua sandbox, through the mod's real C#, with MeitouClient's released
+#            assemblies (VlcekM/MeitouClient, GPL), for each MeitouClient version listed
+name: test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lua:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y luajit
+      - name: lint, globals, the hexagonal boundary, the scenario
+        run: tools/lint.sh
+      - name: coverage (100% of scripts/)
+        run: COVER_VERBOSE=1 tests/coverage/run.sh
+
+  luals:
+    runs-on: ubuntu-latest
+    # reports, not blocking, until its first findings are reviewed (then: --checklevel=Warning, no continue-on-error)
+    continue-on-error: true
+    env:
+      KENSHILUA: v0.3.14-alpha # the version on the Workshop; move it when the Workshop moves
+      LUALS: 3.19.4
+    steps:
+      - uses: actions/checkout@v4
+      - name: KenshiLua's API definitions
+        run: |
+          mkdir -p "$RUNNER_TEMP/kenshilua"
+          curl -fsSL "https://raw.githubusercontent.com/Genpretz/KenshiLua/$KENSHILUA/luals/generated/kenshilua.lua" \
+            -o "$RUNNER_TEMP/kenshilua/kenshilua.lua"
+      - name: lua-language-server
+        run: |
+          mkdir -p "$RUNNER_TEMP/luals"
+          curl -fsSL "https://github.com/LuaLS/lua-language-server/releases/download/$LUALS/lua-language-server-$LUALS-linux-x64.tar.gz" \
+            | tar -xz -C "$RUNNER_TEMP/luals"
+      - name: check scripts/ against the definitions
+        run: |
+          cat > "$RUNNER_TEMP/luarc.json" <<JSON
+          {
+            "runtime.version": "LuaJIT",
+            "workspace.library": ["$RUNNER_TEMP/kenshilua"],
+            "workspace.checkThirdParty": false,
+            "diagnostics.globals": ["Events", "townbuilder", "rt", "MyGUI", "TownBuilder_setAllow", "TownBuilder_setJoin",
+              "TownBuilder_createDialogue", "TownBuilder_getDialogue", "COVER_REHOOK"]
+          }
+          JSON
+          "$RUNNER_TEMP/luals/bin/lua-language-server" --check scripts --configpath "$RUNNER_TEMP/luarc.json" \
+            --checklevel=Warning --logpath "$RUNNER_TEMP/luals-log"
+          cat "$RUNNER_TEMP/luals-log/check.json" 2>/dev/null || true
+
+  meitou:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        meitou: ["0.27.0", "0.34.0"] # the oldest supported and the newest release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "11.0.x"
+      - name: MeitouClient ${{ matrix.meitou }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "v${{ matrix.meitou }}" -R VlcekM/MeitouClient -p "Meitou-${{ matrix.meitou }}-linux-x64.zip" -D "$RUNNER_TEMP"
+          unzip -q "$RUNNER_TEMP/Meitou-${{ matrix.meitou }}-linux-x64.zip" -d "$RUNNER_TEMP/meitou"
+          echo "MEITOU_GAME=$(dirname "$(find "$RUNNER_TEMP/meitou" -name Meitou.Lua.dll | head -1)")" >> "$GITHUB_ENV"
+      - name: build the mod
+        run: dotnet build meitou -c Release
+      - name: the mod's Lua and C# under the real MeitouClient
+        working-directory: meitou/tests/port
+        run: dotnet run -c Release -p:MeitouGame="$MEITOU_GAME"

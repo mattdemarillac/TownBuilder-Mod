@@ -183,7 +183,7 @@ local function building(name, record, owner, inTown, x, z)
     b.getTownHandle = function() return "town-handle" end
     b.getPosition = function() return pos(b.x, b.z) end
     b.getGameData = function() return { stringID = b.record } end
-    b.getHandle = function() return handle("building", b.name, function() return b.gone and nil or b end) end
+    b.getHandle = function() return handle("building", b.name, function() if b.gone then return nil end return b end) end
     b._changeTown = function(_, to) effect("changeTown " .. b.name .. " " .. b.town.name .. " -> " .. to.name); b.town = to end
     b.getBuildState = function()
         return { isComplete = b.complete, isDismantled = false, constructionProgress = 0, mats = {},
