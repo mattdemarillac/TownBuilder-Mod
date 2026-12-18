@@ -1,5 +1,7 @@
 # TownBuilder
 
+[![test](https://github.com/mattdemarillac/TownBuilder-Mod/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/mattdemarillac/TownBuilder-Mod/actions/workflows/test.yml)
+
 Build inside town boundaries without creating a player outpost. Kenshi + RE_Kenshi + KenshiLua.
 
 **Requires:** RE_Kenshi, KenshiLua (enable KenshiLua above TownBuilder in the launcher).
