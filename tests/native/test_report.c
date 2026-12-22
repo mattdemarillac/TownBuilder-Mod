@@ -71,6 +71,14 @@ static void report(void) {
     report_file(out, sizeof out, 0, "M", "missing.txt", 100);
     CHECK(strcmp(out, "\n==== M ====\n(not found)\n") == 0, "a missing file says so");
 
+    writeFile("trace.log", "x settings (start): A=true\nother\ny settings (changed in the F8 menu): A=false\nlast\n");
+    report_last_line(out, sizeof out, 0, "S", "trace.log", " settings (");
+    CHECK(strcmp(out, "\n==== S ====\ny settings (changed in the F8 menu): A=false\n") == 0, "the latest settings line from the trace");
+    report_last_line(out, sizeof out, 0, "S", "section.txt", " settings (");
+    CHECK(strcmp(out, "\n==== S ====\n(none)\n") == 0, "none in the file: says so");
+    report_last_line(out, sizeof out, 0, "S", "missing.txt", " settings (");
+    CHECK(strcmp(out, "\n==== S ====\n(not found)\n") == 0, "no file: says so");
+
     char text[128] = "C:\\Users\\alice\\Kenshi alice /home/alice/x ab";
     report_replace(text, sizeof text, "ab", "user");
     CHECK(strstr(text, " ab") != NULL, "a needle under 3 characters is not replaced");

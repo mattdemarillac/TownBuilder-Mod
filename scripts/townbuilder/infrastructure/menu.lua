@@ -48,6 +48,7 @@ local function build()
                 button:setCaption(caption(option))
                 config.save()
                 log.dbg("menu: " .. option.key .. " = " .. tostring(config[option.key]))
+                log.settings("changed in the F8 menu")
             end)
             buttons[index] = button
         end

@@ -15,6 +15,8 @@
 size_t report_append(char *out, size_t cap, size_t len, const char *text);
 // A titled section with the last maxBytes of a file, or "(not found)".
 size_t report_file(char *out, size_t cap, size_t len, const char *title, const char *path, size_t maxBytes);
+// A titled section with the last line of a file that contains needle (however far back), or "(none)" / "(not found)".
+size_t report_last_line(char *out, size_t cap, size_t len, const char *title, const char *path, const char *needle);
 // Every needle (3 characters or more) replaced, within cap.
 void report_replace(char *buf, size_t cap, const char *needle, const char *rep);
 // The user's name, from the home folder in cwd (/home/<name>, C:\Users\<name>, ...) and from each of users, replaced by "user".

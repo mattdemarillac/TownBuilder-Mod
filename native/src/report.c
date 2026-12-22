@@ -31,6 +31,19 @@ size_t report_file(char *out, size_t cap, size_t len, const char *title, const c
     return len + got;
 }
 
+size_t report_last_line(char *out, size_t cap, size_t len, const char *title, const char *path, const char *needle) {
+    char head[160], line[1024], last[1024] = "";
+    snprintf(head, sizeof head, "\n==== %s ====\n", title);
+    len = report_append(out, cap, len, head);
+    FILE *f = fopen(path, "rb");
+    if (!f) return report_append(out, cap, len, "(not found)\n");
+    while (fgets(line, sizeof line, f)) {
+        if (strstr(line, needle)) snprintf(last, sizeof last, "%s", line);
+    }
+    fclose(f);
+    return report_append(out, cap, len, last[0] ? last : "(none)\n");
+}
+
 void report_replace(char *buf, size_t cap, const char *needle, const char *rep) {
     size_t nl = strlen(needle), rl = strlen(rep);
     if (nl < 3) return;
@@ -70,6 +83,7 @@ char *report_build(int wine, const char *steamName, const char *cwd, const char 
     r[0] = 0;
     len = report_append(r, cap, len, line);
     len = report_file(r, cap, len, "currentVersion.txt", "currentVersion.txt", 300);
+    len = report_last_line(r, cap, len, "F8 settings (the latest in TownBuilder_trace.log)", "TownBuilder_trace.log", " settings (");
     len = report_file(r, cap, len, "TownBuilder_settings.txt", "TownBuilder_settings.txt", 2000);
     len = report_file(r, cap, len, "mods.cfg (load order)", "data/mods.cfg", 6000);
     len = report_file(r, cap, len, "TownBuilder_native.log", "TownBuilder_native.log", 9000);

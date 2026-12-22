@@ -47,6 +47,8 @@ local f = io.open("TownBuilder_settings.txt", "r")
 local saved = f:read("*a")
 f:close()
 t.ok(saved:find("FORCE_PLACEMENT=" .. tostring(not before), 1, true) ~= nil, "and saves it")
+t.ok(t.traced("settings (changed in the F8 menu): CLICK_PLACEMENT=") and t.traced("FORCE_PLACEMENT=" .. tostring(not before)),
+    "and the trace writes down every setting")
 
 -- the report button: the request file is written; the plugin is not running, so after 3 s it is removed and the player told
 local report = menu.children[#menu.children]

@@ -91,6 +91,7 @@ static class DiagnosticReport
         text.Append("\n==== settings ====\n");
         var settings = TownBuilderMod.Settings;
         text.Append($"ClickPlacement={settings.ClickPlacement}\nJoinTown={settings.JoinTown}\nTaxVisits={settings.TaxVisits}\n");
+        text.Append($"FoodRuns={settings.FoodRuns}\nDeveloperMode={settings.DeveloperMode}\n");
 
         text.Append("\n==== mods.cfg (load order) ====\n");
         try

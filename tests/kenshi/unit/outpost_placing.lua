@@ -69,6 +69,7 @@ mock.fire("TownBuilder_PlacementCandidate", ghost, true, true, false)
 t.eq(mock.effects[from], "setAllow true false", "a townsAt that is not a list: no list")
 -- the game's own menu switches click placement off
 mock.fire("TownBuilder_SettingChanged", "CLICK_PLACEMENT", false)
+t.ok(t.traced("settings (CLICK_PLACEMENT changed in the game's menu): CLICK_PLACEMENT=false"), "a change in the game's menu is logged")
 t.eq(allow({ { name = "Bast" } }), "setAllow false false", "the game's menu switched click placement off")
 mock.fire("TownBuilder_SettingChanged", "CLICK_PLACEMENT", 1)
 t.eq(config.CLICK_PLACEMENT, true, "a truthy setting value is stored as true")

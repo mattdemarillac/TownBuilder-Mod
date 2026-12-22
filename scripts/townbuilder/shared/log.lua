@@ -73,10 +73,23 @@ function log.trimTrace()
     end)
 end
 
--- Session start: trim the trace file and mark the start in it.
+-- The F8 menu's settings as they are now, on one line of the trace (so a diagnostic report shows what the player had on).
+function log.settings(why)
+    local parts = {}
+    for _, option in ipairs(config.MENU_OPTIONS) do
+        parts[#parts + 1] = option.key .. "=" .. tostring(config[option.key])
+    end
+    for _, key in ipairs(config.ALSO_LOGGED) do
+        parts[#parts + 1] = key .. "=" .. tostring(config[key])
+    end
+    log.trace("settings (" .. why .. "): " .. table.concat(parts, " "))
+end
+
+-- Session start: trim the trace file, mark the start in it, and write down the settings.
 function log.start()
     log.trimTrace()
     log.trace("==== TownBuilder start ====")
+    log.settings("start")
 end
 
 return log

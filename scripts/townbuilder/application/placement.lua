@@ -5,6 +5,7 @@
 -- menu (for_running "setting") updates them.
 
 local config = require("townbuilder.shared.config")
+local log = require("townbuilder.shared.log")
 local rules = require("townbuilder.domain.placement")
 local placing = require("townbuilder.ports.for_placing")
 local running = require("townbuilder.ports.for_running")
@@ -24,7 +25,11 @@ end)
 
 -- The game's own menu changed a value (MeitouClient's Settings > Mods holds them; the original game has the F8 menu instead).
 running.on("setting", function(key, value)
+    local before = config[key]
     config[key] = value and true or false
+    if before ~= config[key] then
+        log.settings(key .. " changed in the game's menu")
+    end
 end)
 
 return {}

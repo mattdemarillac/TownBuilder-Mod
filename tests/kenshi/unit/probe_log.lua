@@ -92,7 +92,8 @@ t.ok(read(config.TRACE_FILE) == nil, "no trace file: trimming creates none")
 write(config.TRACE_FILE, table.concat(lines, "\n") .. "\n")
 log.start()
 local started = read(config.TRACE_FILE)
-t.ok(started:find("==== TownBuilder start ====\n$") ~= nil, "start marks the session")
+t.ok(started:find("==== TownBuilder start ====\n[^\n]* settings %(start%): CLICK_PLACEMENT=false FORCE_PLACEMENT=false [^\n]*DEV_MODE=true FOOD_RUNS=true\n$")
+    ~= nil, "start marks the session, then writes down every F8 setting")
 t.ok(not started:find("line 01", 1, true), "after trimming")
 
 -- notify goes through the port, with breadcrumbs either side

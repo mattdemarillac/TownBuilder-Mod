@@ -53,6 +53,8 @@ local settings = {
 -- Z 44 X 45 C 46 V 47 B 48 N 49 M 50). Kenshi binds most letters, so an F-key is the safe choice.
 settings.MENU_KEY = 66 -- F8
 settings.SETTINGS_FILE = "TownBuilder_settings.txt"
+-- settings the logs report besides the menu's (log.settings): not in the F8 menu, but MeitouClient's menu changes them
+settings.ALSO_LOGGED = { "FOOD_RUNS" }
 settings.MENU_OPTIONS = {
     { key = "CLICK_PLACEMENT" },
     { key = "FORCE_PLACEMENT" },
