@@ -26,6 +26,8 @@ struct lua_State {
     const char *objectType;
     int bools[8], nbools;       // pushBoolean since the last dispatch
     int nils;                   // pushNil count
+    void *objects[80];          // with top > 0: the call's arguments, as testObject reads them (else it gives fakeTestObject)
+    int top;
 };
 
 typedef struct {
@@ -49,6 +51,8 @@ LuaGetApiFn fakeFinderMissing(void);   // KenshiLua not loaded
 void fakeReset(void);
 // Calls a function the gateway registered, as the Lua would: name(a, b)
 int fakeCall(const char *name, int a, int b);
+// Calls a function the gateway registered with objects as its arguments: name(objects[0], ...)
+int fakeCallObjects(const char *name, void *const *objects, int n);
 int fakeRegistered(const char *name);
 
 #endif

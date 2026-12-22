@@ -70,6 +70,14 @@ static void installHooks(void) {
         (void *)hook_message_with_log, (void **)&game.messageWithLog);
     hook("GameWorld::showPlayerAMessageD", "?showPlayerAMessageD@GameWorld@@QEAAXAEB" STD_STRING "_N@Z",
         (void *)hook_message_d, (void **)&game.messageD);
+    hook("AI::scoreGetFood_inHomeTown", "?_NV_scoreGetFood_inHomeTown@AI@@QEAAMAEBVhand@@AEBVVector3@Ogre@@@Z",
+        (void *)hook_score_food, (void **)&game.scoreFood);
+    hook("AI::scoreGetFood_inHomeTown_andFeedAnimals",
+        "?_NV_scoreGetFood_inHomeTown_andFeedAnimals@AI@@QEAAMAEBVhand@@AEBVVector3@Ogre@@@Z",
+        (void *)hook_score_food_animals, (void **)&game.scoreFoodAnimals);
+    hook("Town::hasResidentHQ", "?_NV_hasResidentHQ@Town@@QEBA_NPEAVFaction@@@Z", (void *)hook_town_has_hq, (void **)&game.townHasHQ);
+    hook("TownBase::hasResidentHQ", "?_NV_hasResidentHQ@TownBase@@QEBA_NPEAVFaction@@@Z", (void *)hook_town_base_has_hq,
+        (void **)&game.townBaseHasHQ);
     // KenshiLua accepts registerFunction only on its own thread: the gateway connects from the main bar's per-frame update
     hook("MainBarGUI::_NV_update", "?_NV_update@MainBarGUI@@QEAAXXZ", (void *)hook_main_bar, (void **)&game.mainBar);
 }

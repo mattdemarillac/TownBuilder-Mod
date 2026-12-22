@@ -8,6 +8,7 @@
 //     TownBuilder_setDismantle(allow)       TownBuilder_DismantleCandidate
 //     TownBuilder_createDialogue(gameData)  the game's DialogDataManager::_createData: a dialogue object for a record the Lua made
 //     TownBuilder_getDialogue(gameData)     DialogDataManager::getData: the record's dialogue object, nil if none
+//     TownBuilder_setFoodTowns(town, ...)   these towns count as yours for the game's food-run rule (hooks.c)
 //   events
 //     TownBuilder_PlacementCandidate(preview, leftUp, insideTown, blue, collisionOnly)
 //     TownBuilder_PlacementRefused(preview)
@@ -35,6 +36,13 @@ static int allowSet = 0, allowAnswer = 0, forceAnswer = 0;
 static int dismantleSet = 0, dismantleAnswer = 0;
 static volatile int clickPlacementOn = 1;
 
+// The food towns, double-buffered: the Lua writes the spare list on its thread and then flips, the AI threads read the live one. A town is
+// only compared by address, never read.
+#define FOOD_TOWNS_MAX 64
+static const void *foodTowns[2][FOOD_TOWNS_MAX];
+static volatile int foodCount[2];
+static volatile int foodLive = 0;
+
 // ---- what the Lua can call
 
 static int luaSetAllow(lua_State *L) {
@@ -47,6 +55,17 @@ static int luaSetAllow(lua_State *L) {
 static int luaSetDismantle(lua_State *L) {
     dismantleAnswer = api.toBoolean(L, 1) != 0;
     dismantleSet = 1;
+    return 0;
+}
+
+static int luaSetFoodTowns(lua_State *L) {
+    int spare = 1 - foodLive, n = 0, args = api.getTop ? api.getTop(L) : 0;
+    for (int i = 1; i <= args && n < FOOD_TOWNS_MAX; i++) {
+        void *town = api.testObject ? api.testObject(L, i, "KenshiLua.TownBase") : NULL;
+        if (town) foodTowns[spare][n++] = town;
+    }
+    foodCount[spare] = n;
+    foodLive = spare;
     return 0;
 }
 
@@ -66,6 +85,7 @@ static const LuaReg FUNCTIONS[] = {
     { "TownBuilder_setDismantle", luaSetDismantle },
     { "TownBuilder_createDialogue", luaCreateDialogue },
     { "TownBuilder_getDialogue", luaGetDialogue },
+    { "TownBuilder_setFoodTowns", luaSetFoodTowns },
     { NULL, NULL },
 };
 
@@ -78,6 +98,7 @@ void gateway_init(LuaApiFinder find, DialogGetFn create, DialogGetFn get) {
     ready = failLogged = dispatchLogs = frames = dispatching = 0;
     luaThread = 0;
     clickPlacementOn = 1;
+    foodCount[0] = foodCount[1] = 0;
 }
 
 static int failed(const char *why, long long status) {
@@ -165,4 +186,12 @@ int gateway_dismantle_candidate(void *building, int *allow) {
 
 int gateway_click_placement_on(void) {
     return clickPlacementOn;
+}
+
+int gateway_food_town(const void *town) {
+    int live = foodLive, n = foodCount[live];
+    for (int i = 0; i < n; i++) {
+        if (foodTowns[live][i] == town) return 1;
+    }
+    return 0;
 }

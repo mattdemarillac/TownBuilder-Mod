@@ -4,7 +4,7 @@ namespace TownBuilderMeitou;
 
 /// <summary>
 /// The towns the Lua says count as yours for the game's food-run rule (application/food.lua through for_feeding): the towns where you have
-/// built. Registered by <see cref="LuaGateway"/> as townbuilder.setFoodTowns; Hooks/FoodRunPatch reads it.
+/// built. Registered by <see cref="LuaGateway"/> as TownBuilder_setFoodTowns, the native plugin's function; Hooks/FoodRunPatch reads it.
 /// </summary>
 static class FoodTowns
 {
@@ -13,16 +13,13 @@ static class FoodTowns
 
     internal static bool Contains(int site) => sites.Contains(site);
 
-    /// <summary>townbuilder.setFoodTowns(sites)</summary>
+    /// <summary>TownBuilder_setFoodTowns(town, ...): the towns as <see cref="KenshiWorld"/> gives them (each knows its site)</summary>
     internal static DynValue Set(CallbackArguments args)
     {
         var next = new HashSet<int>();
-        if (args.Count > 0 && args[0].Type == DataType.Table)
+        for (int i = 0; i < args.Count; i++)
         {
-            foreach (var v in args[0].Table.Values)
-            {
-                if (v.Type == DataType.Number) next.Add((int)v.Number);
-            }
+            if (args[i].Type == DataType.Table && args[i].Table.Get("_site") is { Type: DataType.Number } site) next.Add((int)site.Number);
         }
 
         sites = next;

@@ -1,14 +1,14 @@
 -- Copyright (C) 2026 Matthew de Marillac. GPL-3.0-or-later, see LICENSE.
 
--- food.lua and for_feeding.lua where the game offers the food-run rule (townbuilder.setFoodTowns, MeitouClient): every five seconds
--- the towns you build in are handed over (as the game's town sites); FOOD_RUNS off hands over none; a change is logged once.
+-- food.lua and for_feeding.lua where the game offers the food-run rule (TownBuilder_setFoodTowns: the native plugin, MeitouClient): every
+-- five seconds the towns you build in are handed over (as the game's town objects); FOOD_RUNS off hands over none; a change is logged once.
 local root = assert(arg[1]); package.path = (arg[0]:match("^(.*)/unit/[^/]*$")) .. "/?.lua;" .. package.path
 local t = require("t")
 local w = require("world")(root)
 local mock = w.mock
 
 local calls = {}
-townbuilder = { setFoodTowns = function(sites) calls[#calls + 1] = sites end }
+TownBuilder_setFoodTowns = function(...) calls[#calls + 1] = { ... } end
 w.load()
 
 local config = require("townbuilder.shared.config")
@@ -17,12 +17,13 @@ local towns = require("townbuilder.infrastructure.towns")
 local feeding = require("townbuilder.ports.for_feeding")
 t.eq(type(feeding.setFoodTowns), "function", "the port offers setFoodTowns where the game does")
 
--- the towns you build in, and the game's town objects behind them (Stack has no site, Gone none at all)
+-- the towns you build in, and the game's town objects behind them (Gone has none any more)
+local bast, stack = { name = "Bast" }, { name = "Stack" }
 local playerTowns = { { id = "Bast" }, { id = "Stack" }, { id = "Gone" } }
 world.playerTowns = function() return playerTowns end
 towns.townObject = function(id)
-    if id == "Bast" then return { _site = "site-Bast" } end
-    if id == "Stack" then return {} end
+    if id == "Bast" then return bast end
+    if id == "Stack" then return stack end
     return nil
 end
 
@@ -41,8 +42,8 @@ calls = {}
 mock.advance(5)
 tick()
 t.eq(#calls, 1, "the towns are handed over")
-t.eq(#calls[1], 1, "only towns the game has a site for")
-t.eq(calls[1][1], "site-Bast", "as the game's site")
+t.eq(#calls[1], 2, "only towns the game still has")
+t.ok(calls[1][1] == bast and calls[1][2] == stack, "as the game's town objects")
 t.eq(count("food runs allowed in towns: Bast,Stack,Gone"), 1, "the list is logged")
 
 -- within five seconds: not again
@@ -81,8 +82,8 @@ t.eq(#calls[6], 0, "FOOD_RUNS off hands over no towns")
 t.eq(count("food runs allowed in towns: none"), 2, "the change back to none is logged")
 config.FOOD_RUNS = true
 
--- the original game (no setFoodTowns): the port is empty and the domain registers nothing
-townbuilder = nil
+-- neither the native plugin nor MeitouClient (no TownBuilder_setFoodTowns): the port is empty and the use case registers nothing
+TownBuilder_setFoodTowns = nil
 package.loaded["townbuilder.ports.for_feeding"] = nil
 package.loaded["townbuilder.application.food"] = nil
 t.eq(require("townbuilder.ports.for_feeding").setFoodTowns, nil, "no game function: no port function")

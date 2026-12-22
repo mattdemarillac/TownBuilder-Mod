@@ -49,7 +49,12 @@ static int pushObject(lua_State *L, void *object, const char *type) {
 static void pushBoolean(lua_State *L, int b) { L->bools[L->nbools++] = b; }
 static void pushNil(lua_State *L) { L->nils++; }
 static int toBoolean(lua_State *L, int index) { return L->args[index - 1]; }
-static void *testObject(lua_State *L, int index, const char *type) { (void)L; (void)index; (void)type; return fakeTestObject; }
+static void *testObject(lua_State *L, int index, const char *type) {
+    (void)type;
+    if (L->top > 0) return index <= L->top ? L->objects[index - 1] : NULL;
+    return fakeTestObject;
+}
+static int getTop(lua_State *L) { return L->top; }
 
 static int dispatchEvent(const char *name, int nargs, char *error, size_t size) {
     FakeEvent *e = &fakeEvents[fakeEventCount++ % 64];
@@ -88,6 +93,7 @@ void fakeReset(void) {
     fakeApi.pushNil = pushNil;
     fakeApi.toBoolean = toBoolean;
     fakeApi.testObject = testObject;
+    fakeApi.getTop = getTop;
     fakeGetApiStatus = fakeRegisterStatus = fakeDispatchStatus = fakeNoState = 0;
     fakeInitialized = 1;
     fakeTestObject = NULL;
@@ -103,6 +109,14 @@ int fakeRegistered(const char *name) {
         if (strcmp(registered[i].name, name) == 0) return 1;
     }
     return 0;
+}
+
+int fakeCallObjects(const char *name, void *const *objects, int n) {
+    fakeState.top = n;
+    for (int i = 0; i < n; i++) fakeState.objects[i] = objects[i];
+    int result = fakeCall(name, 0, 0);
+    fakeState.top = 0;
+    return result;
 }
 
 int fakeCall(const char *name, int a, int b) {

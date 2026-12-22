@@ -33,5 +33,7 @@ int gateway_dismantle_candidate(void *building, int *allow);
 
 // The Lua's last answer to the placement question (on until it says otherwise): whether click placement is on at all.
 int gateway_click_placement_on(void);
+// Whether the town is one the Lua named with TownBuilder_setFoodTowns (the towns where you have built). Safe from any thread.
+int gateway_food_town(const void *town);
 
 #endif

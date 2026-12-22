@@ -89,7 +89,7 @@ It is laid out like the MeitouClient port, so what it gives the Lua can be read 
 
 | File | What |
 |---|---|
-| `src/gateway.c` | everything the Lua can call (`TownBuilder_setAllow`, `_setDismantle`, `_createDialogue`, `_getDialogue`) and every event fired into it |
+| `src/gateway.c` | everything the Lua can call (`TownBuilder_setAllow`, `_setDismantle`, `_createDialogue`, `_getDialogue`, `_setFoodTowns`) and every event fired into it |
 | `src/hooks.c` | the game hooks: each reads what the game is doing, asks through the gateway, and applies the answer |
 | `src/game.c` | reads of the game's memory: the preview's flags, MSVC strings |
 | `src/report.c`, `src/log.c` | the F8 diagnostic report, the plugin's log |
@@ -129,6 +129,7 @@ It uses KenshiLib's own hooking, so it coexists with other plugins.
 | `PreviewBuilding::getPlacementResultMaterialName` | show green instead of blue/red while such a click would work |
 | `GameWorld::showPlayerAMessage` (+ `_withLog`, `D`) | hide the "too close to another town" message |
 | `Building::canDismantle` | where the game says no, ask the Lua (it allows your own buildings in towns) |
+| `AI::scoreGetFood_inHomeTown` (+ `_andFeedAnimals`), `Town::hasResidentHQ` | your people fetch food from barrels in a town of another faction where you have built (the game asks for a house you own there; while it asks, the towns the Lua names count) |
 
 The plugin decides nothing: it reads what the game is doing and the rules in `scripts/townbuilder/domain/placement.lua` answer,
 reached through KenshiLua events (a C port of the KenshiLua SDK handshake, ABI v1). If the plugin cannot connect to KenshiLua or MyGUI it logs why to

@@ -13,12 +13,14 @@ GameFunctions game;
 static volatile int blueSeen = 0;      // the blue "too close" colour was asked for since the last placement update
 static volatile int hoverCanForce = 0; // the preview under the cursor would be placed by a click
 static char lastFlags[160] = "none";
-static int dismantleLogs, flagLogs, clickLogs, refusedLogs, colourLogs, staleLogs, hiddenLogs;
+static int dismantleLogs, flagLogs, clickLogs, refusedLogs, colourLogs, staleLogs, hiddenLogs, foodLogs;
+static __thread int askingFood;        // this thread is inside the game's food-errand scoring
 
 void hooks_reset(void) {
     blueSeen = hoverCanForce = 0;
     snprintf(lastFlags, sizeof lastFlags, "none");
-    dismantleLogs = flagLogs = clickLogs = refusedLogs = colourLogs = staleLogs = hiddenLogs = 0;
+    dismantleLogs = flagLogs = clickLogs = refusedLogs = colourLogs = staleLogs = hiddenLogs = foodLogs = 0;
+    askingFood = 0;
 }
 
 // ---- dismantle
@@ -131,6 +133,35 @@ void hook_message_with_log(void *world, const void *message, unsigned char queue
 void hook_message_d(void *world, const void *message, unsigned char queued) {
     if (!hideTownMessage(message)) game.messageD(world, message, queued);
 }
+
+// ---- food runs
+
+float hook_score_food(void *ai, const void *subject, const void *position) {
+    askingFood++;
+    float score = game.scoreFood(ai, subject, position);
+    askingFood--;
+    return score;
+}
+
+float hook_score_food_animals(void *ai, const void *subject, const void *position) {
+    askingFood++;
+    float score = game.scoreFoodAnimals(ai, subject, position);
+    askingFood--;
+    return score;
+}
+
+static unsigned char hasHQ(HasResidentHQFn original, const void *town, void *faction) {
+    unsigned char result = original(town, faction);
+    if (result || !askingFood || !gateway_food_town(town)) return result;
+    if (foodLogs < 5) {
+        log_line("food run: town %llx counts as yours (you have built there)", (long long)town, 0, 0);
+        foodLogs++;
+    }
+    return 1;
+}
+
+unsigned char hook_town_has_hq(const void *town, void *faction) { return hasHQ(game.townHasHQ, town, faction); }
+unsigned char hook_town_base_has_hq(const void *town, void *faction) { return hasHQ(game.townBaseHasHQ, town, faction); }
 
 // ---- every frame
 

@@ -26,6 +26,11 @@ function TownBuilder_createDialogue(gameData) end
 ---@return DialogLineData|nil
 function TownBuilder_getDialogue(gameData) end
 
+-- These towns count as yours for the game's food-run rule (your people fetch food only in their own faction's towns, or where you own a
+-- house). Replaces the list given before.
+---@param ... TownBase
+function TownBuilder_setFoodTowns(...) end
+
 -- ------------------------------------------------------------------ [native] native/src/gateway.c only; the Lua checks type() first
 
 -- The answer to TownBuilder_DismantleCandidate: may the building be dismantled though the game says no.
@@ -48,7 +53,6 @@ TownBuilder_setJoin = nil
 
 ---@class TownBuilder.Meitou
 ---@field townsAt? fun(): TownBuilder.TownFact[]       the towns around the spot being asked about
----@field setFoodTowns? fun(sites: integer[])         these town sites count as yours for the food-run rule
 ---@field takeProbe? fun(): string|nil                read the probe file and mark it done
 ---@field appendProbeOut? fun(text: string)           append to the probe's output file
 ---@field compile? fun(source: string, env: table): function|nil, string|nil

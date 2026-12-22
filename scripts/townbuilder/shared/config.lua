@@ -25,8 +25,8 @@ local settings = {
     -- bailiff visits: the faction that owns a town you build in sends a tribute collector (F8 switch)
     BAILIFF = false,
 
-    -- people fetch food from your barrels in a town you build in (MeitouClient only: the game gives no food run in another faction's town
-    -- unless you own a house there; this lets your buildings count)
+    -- people fetch food from your barrels in a town you build in (the game gives no food run in another faction's town unless you own a
+    -- house there; this lets your buildings count. Needs the native plugin, or MeitouClient)
     FOOD_RUNS = true,
 
     -- move the building to the real town

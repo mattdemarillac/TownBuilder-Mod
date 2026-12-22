@@ -7,6 +7,7 @@ read_globals = {
     "getGameWorld", "getSharedKing",
     -- registered by TownBuilderNative.dll (native/src/gateway.c)
     "TownBuilder_setAllow", "TownBuilder_setDismantle", "TownBuilder_createDialogue", "TownBuilder_getDialogue",
+    "TownBuilder_setFoodTowns",
     -- possible version globals probed by log.lua
     "RE_KENSHI_VERSION", "RE_KenshiVersion",
 }

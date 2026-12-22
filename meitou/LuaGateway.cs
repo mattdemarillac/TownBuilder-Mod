@@ -55,6 +55,7 @@ static class LuaGateway
         globals["TownBuilder_setAllow"] = Fn(args => LuaEvents.Answer("allow", args));
         globals["TownBuilder_createDialogue"] = Fn(KenshiRecords.Dialogue);
         globals["TownBuilder_getDialogue"] = Fn(KenshiRecords.Dialogue);
+        globals["TownBuilder_setFoodTowns"] = Fn(FoodTowns.Set);
 
         // ---------------------------------------------------------------------------------------------- MeitouClient's own
         // only here; the Lua checks each with type() first
@@ -62,7 +63,6 @@ static class LuaGateway
         globals["TownBuilder_setJoin"] = Fn(args => LuaEvents.Answer("join", args));
         var townbuilder = new Table(script);
         townbuilder["townsAt"] = Fn(LuaEvents.TownsAround);
-        townbuilder["setFoodTowns"] = Fn(FoodTowns.Set);
         townbuilder["takeProbe"] = Fn(Probe.Take);
         townbuilder["compile"] = Fn(Probe.Compile);
         townbuilder["appendProbeOut"] = Fn(Probe.AppendOut);

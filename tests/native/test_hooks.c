@@ -255,6 +255,66 @@ static void messages(void) {
     CHECK(shown == 5, "the Lua said no to click placement: the town message is shown");
 }
 
+// ---- food runs: the game asks hasResidentHQ while it scores the food errand
+static unsigned char hqOriginal;
+static const void *askedTown;
+static unsigned char lastHQ;
+static unsigned char townHasHQ(const void *town, void *faction) { (void)town; (void)faction; return hqOriginal; }
+static float scoreFood(void *ai, const void *subject, const void *position) {
+    (void)ai; (void)subject; (void)position;
+    lastHQ = hook_town_has_hq(askedTown, NULL);
+    return 0.5f;
+}
+static float scoreFoodBase(void *ai, const void *subject, const void *position) {
+    (void)ai; (void)subject; (void)position;
+    lastHQ = hook_town_base_has_hq(askedTown, NULL);
+    return 0.25f;
+}
+
+static void food(void) {
+    static char bast, stack, other;
+    start();
+    game.townHasHQ = game.townBaseHasHQ = townHasHQ;
+    game.scoreFood = scoreFood;
+    game.scoreFoodAnimals = scoreFoodBase;
+    hqOriginal = 0;
+    gateway_connect();
+    void *towns[] = { &bast, NULL, &stack };
+    fakeCallObjects("TownBuilder_setFoodTowns", towns, 3);
+
+    askedTown = &bast;
+    CHECK(hook_score_food(NULL, NULL, NULL) == 0.5f && lastHQ == 1, "while the game scores the food errand: a town you built in counts");
+    CHECK(hook_score_food_animals(NULL, NULL, NULL) == 0.25f && lastHQ == 1, "...in the animals' variant, and for TownBase too");
+    askedTown = &stack;
+    hook_score_food(NULL, NULL, NULL);
+    CHECK(lastHQ == 1, "...every town named (an argument that is not a town is skipped)");
+    askedTown = &other;
+    hook_score_food(NULL, NULL, NULL);
+    CHECK(lastHQ == 0, "a town not named: the game's answer");
+    CHECK(hook_town_has_hq(&bast, NULL) == 0, "asked outside the food errand: the game's answer");
+    hqOriginal = 1;
+    CHECK(hook_town_has_hq(&other, NULL) == 1, "the game says yes: yes");
+    hqOriginal = 0;
+    askedTown = &bast;
+    for (int i = 0; i < 6; i++) hook_score_food(NULL, NULL, NULL);
+    CHECK(lastHQ == 1, "...every time (logged the first few)");
+
+    fakeCallObjects("TownBuilder_setFoodTowns", towns, 0);
+    hook_score_food(NULL, NULL, NULL);
+    CHECK(lastHQ == 0, "an empty list: no town counts");
+
+    static char many[70];
+    void *list[70];
+    for (int i = 0; i < 70; i++) list[i] = &many[i];
+    fakeCallObjects("TownBuilder_setFoodTowns", list, 70);
+    askedTown = &many[63];
+    hook_score_food(NULL, NULL, NULL);
+    CHECK(lastHQ == 1, "up to 64 towns");
+    askedTown = &many[64];
+    hook_score_food(NULL, NULL, NULL);
+    CHECK(lastHQ == 0, "...and no more");
+}
+
 static void frame(void) {
     start();
     hook_main_bar(NULL);
@@ -267,5 +327,6 @@ void test_hooks(void) {
     gui();
     colour();
     messages();
+    food();
     frame();
 }

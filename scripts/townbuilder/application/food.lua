@@ -2,8 +2,8 @@
 
 -- Food runs in towns you build in. The game gives your people no "Getting food" errand (fetching food from a barrel or store) in a town of
 -- another faction unless you own a house there, so characters in your base in such a town starve beside a full barrel. The towns where you
--- have buildings count as yours for that one rule: this module says which towns, the game applies it (feeding.setFoodTowns). A game that
--- cannot (the original game has no such hook) leaves it out.
+-- have buildings count as yours for that one rule: this module says which towns, the game applies it (feeding.setFoodTowns: the native
+-- plugin's hook on the original game, MeitouClient's patch there). Without either, it does nothing.
 
 local config = require("townbuilder.shared.config")
 local log = require("townbuilder.shared.log")
